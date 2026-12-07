@@ -178,7 +178,7 @@
       ],
       "priority": "P1",
       "rank": 1,
-      "status": "review",
+      "status": "user_testing",
       "claimed_by": {
         "by": "feat/0.6.0",
         "since": "2026-12-07 20:28"
@@ -207,6 +207,11 @@
           "date": "2026-12-08",
           "status": "review",
           "note": "Added jira check (read-only setup check), guided teammate join via /slate:init and the session line, token-without-scopes docs and 401 hint, workflows/update payload per Atlassian's spec, and connect/settings need Administer projects (the fake now enforces it). Full suite 3.13: 1177 passed; Jira+docs tests 270 passed on 3.13 and 3.9."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "user_testing",
+          "note": "Built and reviewed; full suite green (3.13: 1177 passed; Jira/docs tests 270 passed on 3.13 and 3.9); draft PR #12. Ready for you to try against a real Jira Cloud site: TEST.md level 7, once on a team-managed and once on a company-managed project. Start with: ! python3 kanban/board.py jira login --site https://<site>.atlassian.net, then python3 kanban/board.py jira check --site … --project <KEY>."
         }
       ],
       "item_checks": {
@@ -402,6 +407,19 @@
           "date": "2026-12-07",
           "evidence": "test_a_new_jira_ticket_is_owned_by_its_creator"
         }
+      },
+      "commits": [
+        {
+          "sha": "a52c2498610d35cda631fec66422e1c9b16c3618",
+          "date": "2026-12-08",
+          "message": "SLATE-001: teams can share one Slate board in Jira (Slate 0.6.0)",
+          "branch": "feat/0.6.0"
+        }
+      ],
+      "pr": {
+        "url": "https://github.com/Zidane786/slate/pull/12",
+        "number": 12,
+        "state": "draft"
       }
     },
     {
