@@ -211,9 +211,14 @@ def test_a_ticket_too_big_for_jira_is_refused_before_sending(tmp_path: Path, jir
     c = Clone(tmp_path / "p", jira, PRIYA)
     c.board.write(seeded_doc())
     connect(c)
-    r = c.fail("edit", "ACME-003", "technical=" + "y" * 200000)
+    # sent from a file: Linux caps one argument at 128 KB and Windows a whole command line at 32 KB
+    batch = json.loads((Path(__file__).parent / "fixtures" / "batch-reset.json").read_text(encoding="utf-8"))
+    batch["tickets"][0]["technical"] = "y" * 200000
+    before = len(jira.writes())
+    r = c.fail("add", "--file", c.board.batch(batch))
     errors_ok(r)
     assert "too big to store in Jira" in r.stderr
+    assert not any(m == "POST" and p == "/rest/api/3/issue" for m, p, _ in jira.writes()[before:])
 
 
 def test_broken_slate_data_is_reported_by_doctor(tmp_path: Path, jira: FakeJira) -> None:

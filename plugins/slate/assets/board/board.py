@@ -8179,6 +8179,12 @@ class JiraStore:
         restored = [tid for tid in new if tid in old_rm]
         removing = [tid for tid in new_rm if tid not in old_rm]
         self.check_fresh(changed + restored + removing, created, board_changed)
+        for tid in created + changed + restored:  # too big for Jira -> refuse before anything is sent
+            prop_parts({"ticket": new[tid], "jira_last": (self.info.get(tid) or {}).get("last") or {}, "pending": True},
+                       JIRA_PROP, JIRA_TICKET_PARTS, tid)
+        if board_changed:
+            prop_parts(dict(board_val, revision=0, epics=self.board.get("epics") or {}, connecting=True),
+                       JIRA_BOARD_PROP, JIRA_BOARD_PARTS, "the board settings")
         written: List[str] = []
         if board_changed and statuses_of(doc) != statuses_of(base):  # add-status / rename-status: Jira too
             missing = jira_missing_statuses(self, doc)

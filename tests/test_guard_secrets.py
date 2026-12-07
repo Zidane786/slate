@@ -126,3 +126,10 @@ def test_hooks_and_opencode_send_reads_to_the_guard() -> None:
     assert 'tool: "read"' in js
     for action in ("read", "grep", "glob", "list"):
         assert f'"{action}"' in js, action
+
+
+@pytest.mark.skipif(os.name != "nt", reason="drive letters are Windows-only")
+def test_a_search_over_any_drive_root_is_blocked_on_windows() -> None:
+    for root in ("C:\\", "D:\\", "\\"):
+        r = run(claude("Grep", {"pattern": "token", "path": root}))
+        assert r.returncode == 2, (root, r.stdout, r.stderr)

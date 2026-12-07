@@ -292,6 +292,8 @@ def command_touches_secret(command: str) -> bool:
 def holds_secret(path: str, cwd: object) -> bool:
     """True when path is a folder the Jira login lives under (home, /, …): a search there could read it."""
     p = os.path.normcase(resolve(path, cwd))
+    if os.path.dirname(p) == p:  # a drive or filesystem root ("/", "C:\\", "D:\\"): never needed, always too wide
+        return True
     home = os.path.normcase(secret_home())
     try:
         return os.path.commonpath([p, home]) == p
