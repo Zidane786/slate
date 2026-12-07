@@ -520,6 +520,123 @@ page as `maya` is only moved or released by requests acting as `maya`. User test
 notes are never claim-gated (the user tests from the page while an agent's branch holds the claim);
 history entries written from the page carry `"via": "board page"` and, when given, `"as"`.
 
+## Team members and owners
+
+`meta.members` lists the team: `[{"name": "Priya Shah", "roles": ["game developer"], "email": "…"}]`.
+A ticket's `owner` names who should build it; the claim (`claimed_by`) is who is building it
+right now. Change both only through board.py:
+
+| Command | Does |
+|---|---|
+| `members [--role ROLE] [--json]` | who is on the team, their roles, open tickets each owns |
+| `add-member NAME --role ROLE [--role …] [--email E]` | add a person |
+| `edit-member NAME [--role R] [--add-role R] [--email E] [--rename NEW]` | change a person (owned tickets follow a rename) |
+| `remove-member NAME [--keep-owners]` | remove a person (refused while they own open tickets) |
+| `assign ID[,ID] --to NAME\|me [--not-member]` / `--nobody` | set or clear the owner |
+| `new … --owner NAME\|me` · `next --mine` | owner of a new ticket · only your tickets and unowned ones |
+
+## A board in Jira
+
+With `Board source: jira` in SLATE.md the board lives in a Jira project instead of
+`tickets.json`, so a whole team shares one board at once. Every command, the board page and
+every rule work the same. A ticket is a Jira issue titled `[ACME-014] Title` with labels `slate`
+and `slate-ACME-014`. Its description is readable in Jira, and its full Slate data (ticks,
+history, claims) is in a hidden issue property. Statuses match the columns, the assignee is the
+owner, an epic is a phase, comments are history notes, and commits and PRs are issue links.
+Ids stay Slate ids, and a Jira key works wherever an id does.
+
+```
+python3 kanban/board.py jira login --site https://YOURTEAM.atlassian.net    # each person, own terminal
+python3 kanban/board.py jira connect --site https://YOURTEAM.atlassian.net --project ACME --migrate yes --dry-run
+python3 kanban/board.py jira connect --site https://YOURTEAM.atlassian.net --project ACME --migrate yes
+python3 kanban/board.py jira statuses [--create]      # columns vs Jira statuses
+python3 kanban/board.py jira adopt --all --dry-run     # Jira issues with no Slate data -> drafts
+python3 kanban/board.py jira disconnect --dry-run      # back to kanban/tickets.json
+```
+
+Changes people make in Jira show up on the board. A move that skipped a Slate gate (done
+without a merged PR) is reported in `status` and `doctor` ("From Jira") and never undone. A move
+that breaks a rule (a required user test not passed) is put back and reported. The login is
+kept in `~/.slate/credentials.json` (private to you) or `SLATE_JIRA_EMAIL` / `SLATE_JIRA_TOKEN`,
+and agents are blocked from reading it. `init`, `diff`, `sync`, the merge driver and
+`unlock`/`lock` aren't needed on a Jira board and say so.
+
+### Setting up Jira the first time
+
+Do this in Jira, once per team, before `jira connect`:
+
+1. **A Jira Cloud site:** `https://<team>.atlassian.net`. The free plan works. Jira Server and Data
+   Center aren't supported.
+2. **A Jira Software project** (Kanban or Scrum template), so it has Story, Bug and Epic.
+   - *Team-managed* is easiest: its project admin can add Slate's columns.
+   - *Company-managed* shares workflows across projects, so adding columns needs a Jira admin.
+     Instead, map each column onto an existing status in SLATE.md
+     (`Jira statuses: review=In Review, user_testing=QA`) and no admin is needed.
+3. **The person who connects** is an admin of the project ("Administer projects"): the board's
+   settings are kept in a project property, which only project admins may change. On a
+   company-managed project, adding columns also needs a Jira admin, once (or the mapping above).
+   Later changes to the board's settings (team list, phases, columns) need a project admin too;
+   tickets don't.
+4. **Everyone on the board** has an account on the site and can see the project with Browse,
+   Create, Edit, Transition, Assign and Comment. Each must be assignable there.
+5. **Each person** makes their own API token at
+   https://id.atlassian.com/manage-profile/security/api-tokens with **Create API token** (not
+   "with scopes": Slate can't use a scoped token). Pick an expiry (1 to 365 days). Then they run
+   `jira login` in their own terminal. When the token expires, make a new one and log in again.
+6. **Check it:** `python3 kanban/board.py jira check --site https://<team>.atlassian.net --project
+   KEY`. It changes nothing and says, line by line, what is in place and what to ask for: the
+   login, the project and its kind, issue types, permissions, the columns and who may add them.
+
+After `jira connect`:
+
+- **Company-managed:** the new statuses show on the Jira board under "Unmapped statuses" until a
+  board admin drags each into a column (Board settings → Columns). Slate's commands and board page
+  don't need this; only Jira's own board view does.
+- `add-member NAME --role ROLE --email THEIR-JIRA-EMAIL` for each person, so `assign` and
+  planning find the right Jira user.
+- Leave the `[ID]` at the start of titles and the `slate` / `slate-<ID>` labels alone. They are
+  how Slate recognises its issues. If one goes missing it is reported, and the next change to
+  the ticket puts it back.
+
+### Each person, once (after the board is in Jira)
+
+Everyone who joins the board does this once on each machine they use:
+
+1. **Get access in Jira:** a Jira admin invites them to the site and gives them access to the
+   project (Browse, Create, Edit, Transition, Assign, Comment).
+2. **Get the setup from git:** `git pull`. The commit that moved the board carries SLATE.md
+   (`Board source: jira`, `Jira site:`, `Jira project:`) and the board files. Have the Slate plugin
+   at the board's version or newer (`board.py version` tells; the skills offer the update).
+3. **Make an API token:** https://id.atlassian.com/manage-profile/security/api-tokens, with
+   **Create API token** (not "with scopes"), and an expiry that suits them.
+4. **Sign in, in their own terminal:** `python3 kanban/board.py jira login`. It asks for the Jira
+   email and the token, and keeps them in `~/.slate/credentials.json`, private to them. In Claude
+   Code type `! python3 kanban/board.py jira login`. Never paste the token into an agent chat.
+   `python3 kanban/board.py jira whoami` checks it.
+5. **Check:** `python3 kanban/board.py jira check`. It says whether they can see the project, have
+   the permissions, can own tickets, and are on the team list.
+6. **Optional, be on the team list:** a project admin runs `add-member "<Name>" --role "<role>"
+   --email <their Jira email>` once. It only lets planning suggest them as a ticket's owner by role
+   and lets others `assign --to "<Name>"`. Without it they still claim, build and own tickets.
+
+`/slate:init` in their clone does steps 3–6 with them: it sees `Board source: jira`, skips the
+setup questions and walks them through the token, `jira login`, `jira check` and the team list.
+When they open the project without being signed in, the session line says so and points to
+`/slate:init`.
+
+Then they work as usual: `/slate:work` offers only their tickets and unowned ones (`next --mine`).
+`/slate:status` shows changes teammates made in Jira. There is no merge driver to install, no
+`/slate:sync`, and `kanban/tickets.json` isn't used.
+
+Later, only when needed:
+
+- **Token expired or revoked:** commands say `jira login` again. Make a new token and run it.
+- **New machine:** steps 3–5 again; the login is per machine.
+- **Leaving the team:** `jira logout` on their machines, and `remove-member` (it asks first if they
+  still own tickets). Their Jira access is removed in Jira.
+- **Scripts and CI:** set `SLATE_JIRA_EMAIL` and `SLATE_JIRA_TOKEN` (a token of a bot account). Add
+  `SLATE_JIRA_SITE` when the site isn't `*.atlassian.net`.
+
 ## Doctor
 
 `python3 kanban/board.py doctor` checks the project, locally (no network): board errors
@@ -623,6 +740,7 @@ error: ACME-014 commits: has no commits linked, so it can't be done
     "priorities": ["P0", "P1", "P2", "P3"],
     "user_test_areas": ["frontend", "ui"],
     "check_quiet_optional": false,
+    "members": [{ "name": "Priya Shah", "roles": ["game developer"], "email": "optional" }],
     "unlock_log": [{ "date": "2026-09-26 14:05", "event": "activated", "reason": "…", "minutes": 5,
                      "until": "2026-09-26T14:10:00Z", "approved": "permission prompt", "permission_mode": "default" }]
   },
@@ -637,6 +755,7 @@ error: ACME-014 commits: has no commits linked, so it can't be done
     "technical": "markdown, optional", "plan_doc": "docs/plans/…md, optional",
     "phase": "P1", "areas": ["frontend"], "priority": "P1", "rank": 1, "status": "in_progress",
     "cancelled_from": "review (only while in a cancelled state)",
+    "owner": "Priya Shah (optional; set by assign / new --owner)",
     "claimed_by": { "by": "slate/ACME-001-reset", "since": "2026-09-26 14:05" },
     "depends_on": [], "dep_exceptions": { "ACME-000": "why it may stay past it (optional)" },
     "unlocks": [], "estimate": "1d", "labels": [],
@@ -676,6 +795,10 @@ role into it), `meta.status_flags`, and the ticket fields `cancelled_from` and `
 (written only by `cancel`/`set` and `uncancel --keep-dependents`); history entries may carry
 `from` (the state a ticket left for a cancel-like state) and `about` (a note about another
 ticket). Schema 2 boards keep loading and working; only cancelling asks for `migrate`.
+
+Slate 0.6.0 adds two optional fields without a schema change: `meta.members` (written by
+`add-member`, `edit-member`, `remove-member`) and `tickets[].owner` (written by `assign` and
+`new --owner`; `edit` refuses it). History entries from Jira comments carry `"via": "jira"`.
 
 Rules `board.py check` enforces:
 

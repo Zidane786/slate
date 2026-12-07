@@ -54,6 +54,14 @@ directly. `status` and `list` take the same filters (e.g. `status --label bug`).
 - From `doctor --json`: problems of kind `setup` and of kind `tickets`.
 - If board.py prints a board-of-record warning (another worktree or branch has newer tickets),
   include it in the report with its `fix:` lines.
+- **Jira board** (SLATE.md `Board source: jira`): `status` ends with a "From Jira" block. It
+  lists moves and edits teammates made in Jira that skipped a Slate gate or that Slate put back,
+  and issues with broken Slate tags. Report each in plain words with its `ask the user:` line.
+  `doctor` adds `jira-*` problems: a missing login means the user runs
+  `! python3 kanban/board.py jira login` in their own terminal (never signed in on this machine →
+  suggest `/slate:init`, which walks them through joining). Anything else about Jira:
+  `python3 kanban/board.py jira check` names it. `jira-not-on-board` means Jira
+  issues with no Slate data; offer `jira adopt --all --dry-run` through `/slate:plan`.
 
 ## Report (under 220 words)
 
@@ -62,7 +70,8 @@ directly. `status` and `list` take the same filters (e.g. `status --label bug`).
    and other excluded states; `excluded_by` gives the count per state — name them by label).
    Cancelled tickets are finished, not done, and never "blocked".
 2. **In flight:** each ticket in an in_progress- or review-role state: id, title, state label,
-   **on: <claim>** (branch or agent), last handoff line.
+   **on: <claim>** (branch or agent; on a Jira board the person and branch), owner when it
+   differs from the claim, last handoff line.
 3. **Waiting for you to test:** each user_testing-role ticket with its user tests as short
    numbered steps + what you should see, and which already passed. Say how to record a result:
    tell Claude "pass" / "fail: …", click Pass / Fail on the live board, or run

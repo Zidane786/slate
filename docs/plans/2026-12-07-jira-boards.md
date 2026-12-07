@@ -27,9 +27,9 @@ Projects that don't want Jira keep the board in the repo, exactly as today.
                                    ▼                                           ▼
                         ┌──────────────────────────────────────────────────────────┐
                         │ board.py — same commands, same rules, same error/fix text │
-                        │   reads SLATE.md "Board:" and picks where the board is    │
+                        │ reads SLATE.md "Board source:", picks where the board is  │
                         └───────────────┬─────────────────────────────┬────────────┘
-                                        │ Board: local                │ Board: jira …
+                                        │ Board source: local         │ Board source: jira
                                         ▼                             ▼
                               kanban/tickets.json            Jira (its REST API, with
                               (write lock, git,              YOUR token from ~/.slate/)
@@ -38,9 +38,9 @@ Projects that don't want Jira keep the board in the repo, exactly as today.
                                                      Jira board — live for everyone
 ```
 
-Three choices, asked in /slate:init and /slate:upgrade: `Board: local` (the default, the repo
-board), `Board: jira` (Jira is the one board; nothing writes `kanban/tickets.json`) or
-`Board: both` (the repo board and Jira kept in step both ways). Moving between them is a
+Three choices, asked in /slate:init and /slate:upgrade: `Board source: local` (the default, the repo
+board), `Board source: jira` (Jira is the one board; nothing writes `kanban/tickets.json`) or
+`Board source: both` (the repo board and Jira kept in step both ways). Moving between them is a
 deliberate step with a `--dry-run` preview and a "migrate the tickets?" question.
 
 Technical view: `board.py` keeps every rule; only the storage changes. `read_board` /
@@ -69,7 +69,7 @@ comments) are filled so people who only use Jira can read and follow the work.
 ## Decisions
 
 - 2026-12-07: Three choices, asked in /slate:init and /slate:upgrade with a migrate question:
-  `Board: local` (repo board), `Board: jira` (Jira is the one board), `Board: both` (repo board
+  `Board source: local` (repo board), `Board source: jira` (Jira is the one board), `Board source: both` (repo board
   and Jira synced both ways, SLATE-002). Jira settings (`Jira site`, `Jira project`,
   `Jira match`, `Jira sync`) sit in SLATE.md next to Board server and Board port.
 - 2026-12-07: Every Jira issue carries its Slate id in hidden data, as a label (`slate-<ID>`) and
@@ -82,8 +82,14 @@ comments) are filled so people who only use Jira can read and follow the work.
 - 2026-12-07: Jira Cloud first; sign-in is each person's own email + API token, kept in
   `~/.slate/` (or `SLATE_JIRA_TOKEN`), never in the repo; agents may not read it.
 - 2026-12-07: Slate's columns become Jira statuses (created, or mapped onto existing ones after
-  asking); phases become Epics; claims become the assignee; handoff notes become comments.
-- 2026-12-07: In Jira mode tickets take Jira's keys; the old Slate id still finds them.
+  asking); phases become Epics; handoff notes become comments. Jira's transitions are global
+  (any to any); Slate keeps enforcing its own path rules in every command.
+- 2026-12-07 (changed while building): ticket ids stay Slate ids in every mode; a Jira key works
+  anywhere an id does. Keeps docs, commits and plan docs stable when a board moves.
+- 2026-12-07: The SLATE.md key is `Board source:` (the template already has a `Board:` line).
+- 2026-12-07: Team members (`meta.members`: name, roles, email) and a ticket `owner` (the Jira
+  assignee). A ticket created on Jira is owned by its creator unless the user names someone;
+  planning suggests owners by role.
 - 2026-12-07: Jira wins for the fields Jira shows; Slate's hidden data wins for the rest; changes
   made in Jira that skip a Slate gate are reported, never silently undone.
 - 2026-12-07: Two stories at the user's request: SLATE-001 (choices, Jira mode, migration,

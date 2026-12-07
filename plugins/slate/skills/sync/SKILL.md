@@ -27,6 +27,14 @@ refusal follow the same `error:` / `fix:` / `ask the user:` shape.
  afterwards: check ─▶ (copy-to another worktree only if the user asks) ─▶ report ─▶ STOP
 ```
 
+**A board in Jira (SLATE.md `Board source: jira`) needs no syncing:** everyone reads and
+writes the same board in Jira, so there are no branch copies, merges or conflicts. `diff`,
+`sync`, `merge-driver` and `unlock` say "not needed here". For a Jira board, this skill only
+helps with:
+- `doctor` `jira-*` problems, using each problem's `fix:` and `ask the user:` lines;
+- moving the board back into git (`jira disconnect --dry-run`, then `jira disconnect`, on a yes);
+- moving a local board into Jira (`/slate:init` step 4c).
+
 ## Step 0: version check, board server and where we are
 
 1. `ROOT` = `${CLAUDE_PLUGIN_ROOT}` (filled in by Claude Code or Copilot CLI). If it still reads literally,

@@ -35,6 +35,12 @@ Rules that hold for every command:
   skills are named `slate-init`, `slate-plan`, … and the command stubs are `/slate-init`,
   `/slate-plan`, … (no colon); the rest of this reference still applies unchanged. After an
   upgrade restart OpenCode (or its background service): a stale service hides plugin changes.
+- **Where the board lives.** `SLATE.md`'s `Board source:` line says it: `local` (or no line) is
+  `kanban/tickets.json` in git; `jira` is a Jira project (see **Jira boards** below). Every command,
+  rule and message is the same either way; only the storage changes. On a Jira board there is no
+  `tickets.json`, `init`/`diff`/`sync`/`merge-driver`/`unlock`/`lock` say they aren't needed, a
+  Jira key (`ACME-123`) works wherever a ticket id does, and changes people make in Jira show up
+  in `status` and `doctor` ("From Jira").
 
 ## Read (never changes anything)
 
@@ -44,8 +50,9 @@ What to work on: open tickets to resume (in_progress / review / user_testing rol
 ticket. Tickets claimed by someone else are shown as "on: <name>" and never offered; tickets in
 a finished state (flag `terminal`: done, cancelled and states like them) never are either.
 Flags: `--brief` (one line, used by the session hook), `--json`, `--against PLUGIN_ROOT`,
-`--as NAME` (who you are for claims; default the git branch).
-Use it when: picking or resuming work, or starting a session.
+`--as NAME` (who you are for claims; default the git branch; on a Jira board "Your Name (branch)"),
+`--mine` (only tickets owned by you or by nobody).
+Use it when: picking or resuming work, or starting a session. On a shared (Jira) board, `--mine`.
 
 #### `list`
 Next N ready tickets in build order; unscheduled phases and others' claims are skipped.
@@ -153,7 +160,8 @@ Create one ticket from flags (or a draft with `--draft`).
 Flags: `--title --summary --phase` (required), `--story --description --visual --technical
 --plan-doc --priority --estimate --after ID`, repeatable `--acceptance TEXT --test TEXT
 --user-test-json JSON`, repeatable or comma lists `--areas --depends --labels`; bugs:
-`--bug --fixes ID,… [--reopen]`; `--dry-run`.
+`--bug --fixes ID,… [--reopen]`; `--owner NAME|me [--not-member]`; `--dry-run`.
+On a Jira board a new ticket is owned by whoever creates it unless `--owner` names someone.
 Use it when: one quick ticket, or a bug found while working another ticket (`--bug --fixes`).
 `--reopen` only after the user agreed to reopen a done / merge_ready ticket. No draft-role status
 on the board → `--draft` refuses with an `add-status` fix.
@@ -289,6 +297,41 @@ user says the PR is merged (`--pr-state merged`).
 Remove a wrongly linked commit or PR (noted in the history).
 Flags: `ID[,ID…]`, repeatable `--commit SHA_OR_PREFIX`, `--pr`, `--reason TEXT`.
 Use it when: you linked the wrong commit (e.g. the bookkeeping commit) or the wrong PR.
+
+## Team members and owners
+
+The team lives in the board (`meta.members`: name, roles, email). A ticket's `owner` is the
+person who should build it; the claim (`claimed_by`) is who is building it right now. Members
+are optional: with none, `--to`/`--owner` take any name.
+
+#### `members`
+Who is on the team, their roles, and how many open tickets each owns.
+Flags: `--role ROLE` (only people with it), `--json`.
+Use it when: planning asks "who should do this?": `members --role "game developer"` gives the
+names to offer the user as owners.
+
+#### `add-member`
+Add a person. Flags: `NAME`, repeatable `--role ROLE`, `--email EMAIL` (on a Jira board the email
+finds their Jira account). Refuses a name already on the team (fix: `edit-member`).
+Use it when: the user names someone new, or `/slate:init` / `/slate:upgrade` asks who is on the team.
+
+#### `edit-member`
+Change a person. Flags: `NAME`, repeatable `--role ROLE` (replaces), `--add-role ROLE`,
+`--email EMAIL` (`""` removes it), `--rename NEW` (tickets they own follow).
+Use it when: someone's roles, email or name change.
+
+#### `remove-member`
+Remove a person. Refuses while they own open tickets (fix: `assign … --to NAME`), unless
+`--keep-owners` after the user agreed.
+Use it when: someone leaves the team.
+
+#### `assign`
+Set or clear a ticket's owner (a history line records it).
+Flags: `ID[,ID…]`, `--to NAME|me` or `--nobody`, `--not-member` (someone not on the team, only
+after the user agreed). `me` is your Jira name on a Jira board, else git's `user.name`. On a Jira
+board the owner is the issue's assignee and must be a Jira user who can be assigned there.
+`edit ID owner=…` refuses and points here.
+Use it when: the user says who owns a ticket, or planning settled an owner.
 
 ## Phases
 
@@ -451,6 +494,90 @@ Use it when: last resort only — after explaining to the user why no command (`
 Remove any active unlock and pending request; logged. Use it when: an unlock is no longer
 needed, or the user asks to cancel one.
 
+## Jira boards
+
+A board can live in a Jira project instead of `kanban/tickets.json`, so a team shares one board
+at once (claims, moves and notes are seen by everyone straight away). It stays a Slate board:
+every command and rule works the same. Mapping:
+
+| Slate | Jira |
+|---|---|
+| ticket | issue (Story, Bug for `bug` tickets), title `[ACME-014] Title`, label `slate` and `slate-ACME-014` |
+| summary, story, picture, done when, tests, try it yourself | the issue description (readable in Jira); technical notes folded |
+| everything else (ticks, history, claims, user-test results) | hidden issue property `slate` (Slate's own data) |
+| status (column) | Jira status of the same name (created by `connect` / `statuses --create`, or mapped in SLATE.md `Jira statuses:`) |
+| owner | assignee |
+| priority P0–P3 | Highest, High, Medium, Low (or `Jira priorities:` in SLATE.md) |
+| phase | epic (label `slate-phase`) |
+| handoff notes | comments; comments people write in Jira come back as history notes |
+| commits, PR | issue links (remote links) |
+| `remove` | label `slate-removed`; issues are never deleted |
+
+Ids stay Slate ids (`ACME-014`); a Jira key (`ACME-123`) works anywhere an id does. When Jira and
+the board disagree on a field (title, status, assignee, priority, epic) and the change was made
+in Jira, Jira wins. A Jira move that breaks a Slate rule (a required user test not passed) is
+put back and reported; one that skipped a gate (done without a merged PR) is reported, never
+undone: `status` and `doctor` print them under "From Jira" with `ask the user:` lines.
+
+First-time setup in Jira (once per team, before `connect`): a Jira Cloud site, a Jira
+Software project, the connecting person an admin of that project ("Administer projects": the
+board's settings live in a project property), plus a Jira admin to add columns on a
+company-managed project (or map columns with `Jira statuses:`), everyone able to see and be
+assigned in the project, an API token each. `jira check --site URL --project KEY` checks all of
+it, read-only, before anything changes. After connecting a company-managed project, a board admin
+maps the new statuses to columns on Jira's own board. Full checklist: the board README,
+"Setting up Jira the first time"; `/slate:init` step 4c asks it. Then **each person, once per
+machine**: Jira access to the project, `git pull`, their own API token, `jira login` in their own
+terminal, `jira check`, and a project admin adds them with `add-member` (board README, "Each
+person, once"). `/slate:init` in a clone whose SLATE.md says `Board source: jira` walks a
+teammate through it, and the session line points there when they aren't signed in. A missing or
+expired login is the `jira-login-missing` doctor problem: ask the user to run `jira login` again.
+Changing the board's settings (team list, phases, columns, rules) needs "Administer projects" in
+the Jira project; tickets don't.
+
+Signing in: each person runs `jira login` **in their own terminal** (an API token from
+https://id.atlassian.com/manage-profile/security/api-tokens, made with "Create API token", not
+"Create API token with scopes": a scoped token is refused with a 401. Tokens expire after 1 to 365
+days, as chosen when making them; then make a new one and run `jira login` again). The login is kept in
+`~/.slate/credentials.json` (private to the user; `SLATE_HOME` moves it; `SLATE_JIRA_EMAIL` +
+`SLATE_JIRA_TOKEN` override it, for Jira Cloud sites only unless `SLATE_JIRA_SITE` names the site).
+Agents never read it, search for it or ask for the token: the guard hook blocks it.
+A write that stops half-way says what already reached Jira; `status` shows the board as it is, and
+the next change to a half-written ticket finishes it. A `jira connect` that stopped half-way
+carries on when run again. Labels and descriptions people wrote in Jira are kept.
+SLATE.md lines (written by `connect`): `Board source: jira`, `Jira site: https://…`, `Jira project:
+KEY`, optional `Jira match: property, key, label, title` (how an issue is paired with a ticket, in
+order), `Jira statuses: review=Code review, …`, `Jira priorities: P0=Blocker, …`.
+
+#### `jira`
+Sub-commands:
+- `jira login [--site URL] [--email EMAIL] [--token-stdin]` — sign in (the person types the
+  token). Without a terminal it refuses with "run it in your own terminal (`! …`)".
+- `jira logout [--site URL]`, `jira whoami [--site URL]` — forget the login / show who you are.
+- `jira check [--site URL --project KEY]` — read-only, never waits for the board lock: is
+  everything Slate needs in place in Jira, for the person running it? One line per check (`ok`,
+  `todo` with `fix:` / `ask the user:` lines, `note`): signed in, the project and whether it is
+  team- or company-managed, issue types, permissions (Browse, Create, Edit, Transition, Assign,
+  Comment, Schedule), assignable, the columns (and who may add them), whether a Slate board is
+  in the project and this clone uses it, and whether you're on the team list. Exit 0 ready, 1
+  something to sort out.
+- `jira connect --site URL --project KEY --migrate yes|no [--dry-run] [--join]` — move this board
+  into the Jira project: creates the missing statuses, epics for phases, one issue per ticket
+  (`--migrate yes`) with dependencies as "blocks" links, turns existing Jira issues into drafts,
+  writes SLATE.md and removes `kanban/tickets.json`. Always `--dry-run` first and show the user
+  the preview. The project already has a Slate board → refuses; `--join` (after the user agreed)
+  only points this clone's SLATE.md at it (`--join --dry-run` previews that). Stopped half-way
+  (Jira refused something) → fix what it names and run the same command again: it carries on. Without Jira admin rights it says what to ask an admin.
+- `jira disconnect [--dry-run]` — bring the board back to `kanban/tickets.json` (Jira issues stay).
+- `jira statuses [--create] [--dry-run]` — compare columns with the project's statuses; `--create`
+  adds the missing ones (Jira admin).
+- `jira adopt KEY… | --all [--as ID] [--dry-run]` — bring Jira issues that have no Slate data onto
+  the board as drafts (paired by `Jira match:`; refuses to guess when tags disagree: `--as ID`).
+Use it when: `/slate:init` or `/slate:upgrade` asks where the board lives and the user picks
+Jira (`jira check` after `jira login`, before `connect --dry-run`); a teammate joins a Jira board
+(`/slate:init` runs `jira check` for them); `doctor` reports a `jira-*` problem; teammates
+created issues straight in Jira.
+
 ## Setup and health
 
 #### `init`
@@ -479,6 +606,12 @@ versions, SLATE.md sections).
   (SLATE.md's `## Workflow` doesn't match the board; regenerate with
   `workflow --markdown`, with the user's OK), `merge-driver-missing`, `gitignore-missing`,
   `repo-url-missing`, `write-lock-stale` (fix: `unlock-write`), `unlock-active` (fix: `lock`).
+- On a Jira board (Board source: jira), kind `setup`: `jira-login-missing` (the person runs
+  `jira login` in their own terminal), `jira-unreachable`, `jira-statuses-missing` (fix: `jira
+  statuses --create`, Jira admin); kind `tickets`: `jira-untagged` (issues with wrong or broken
+  Slate tags: ask the user to fix the title or label), `jira-changed` (changes made in Jira that
+  skipped a gate: ask the user), and the note `jira-not-on-board` (issues without Slate data:
+  `jira adopt --all --dry-run`). `merge-driver-missing` and `board-behind` don't apply there.
 Use it when: after an upgrade (run until healthy), when something feels off, in `/slate:status`
 (`--brief`), and at the start of `/slate:sync`.
 

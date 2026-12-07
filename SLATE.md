@@ -90,9 +90,14 @@ plain
 
 ## Decisions
 <!-- Project-wide choices that later tickets must respect. One line each: date · decision · why. -->
+- 2026-12-07 · New board storage goes behind board.py's seam (read_board / load_for_write / write_board → a store), never per command · every rule and message then works the same for every storage (SLATE-001, Jira).
+- 2026-12-07 · Ticket ids stay Slate ids on every storage; outside keys (Jira) are aliases · docs, commits and plan docs keep working when a board moves.
 
 ## Learned along the way
 <!-- Gotchas, setup quirks, commands that turned out to matter. One line each: date · what · where it applies. -->
+- 2026-12-07 · The installed guard hook blocks a Bash command that mentions the board file or a `.slate-*` lock file and writes anything (heredoc scripts included); write such scripts to the scratchpad with the Write tool, or use Edit · developing Slate with Slate.
+- 2026-12-07 · Jira mode is tested against `tests/fake_jira.py` (failure injection: fail_next, raw_next, redirect_next, page_size, down); a real Jira Cloud check is TEST.md level 7 · every Jira change.
+- 2026-12-08 · Jira facts the fake now enforces: project properties (the board's settings) need "Administer projects"; `workflows/update` must list every status the workflows use (id, name, statusCategory, statusReference; a new team-managed status needs a UUID reference); API tokens must be made without scopes (scoped ones need api.atlassian.com, which Slate doesn't use) · every Jira change.
 
 ## Board of record (branches and worktrees)
 The board of record is `kanban/tickets.json` on the default branch in the main checkout. Every
