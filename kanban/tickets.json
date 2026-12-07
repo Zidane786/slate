@@ -46,7 +46,237 @@
       "goal": "Ideas worth keeping, not planned yet",
       "demo": "Nothing to demo; move a ticket to a real phase to build it",
       "unscheduled": true
+    },
+    {
+      "id": "TEAM",
+      "name": "Team boards",
+      "goal": "Several people and their agents work from one shared board",
+      "demo": "Two people in two clones work from one Jira board and each sees who is on what at once"
     }
   ],
-  "tickets": []
+  "tickets": [
+    {
+      "id": "SLATE-001",
+      "title": "Teams can share one Slate board in Jira",
+      "summary": "A team can keep its Slate board in Jira instead of in the repo. Everyone signs in with their own Jira account and works from the same live board, so nobody picks a ticket someone else already started. Projects that don't want Jira keep today's board in the repo, unchanged.",
+      "story": "Priya and Sam build the same app. Today Sam's agent starts ACME-14 and Priya only finds out when she pulls, after her agent started it too. With this, Priya picks Jira in /slate:init and Slate sets up the columns and moves the tickets there. Sam signs in to Jira once and is on the same board: when his agent starts ACME-14, Jira shows it assigned to him at once and Priya's /slate:work offers ACME-15 instead. Their manager Leila never opens a terminal; she watches the Jira board and reads each ticket's story and try-it-yourself steps in the issue.",
+      "visual": "```\n SLATE.md says…                          the board is…              tickets.json\n Board: local          (default)          kanban/tickets.json in git used, as today\n Board: jira https://acme.atlassian.net ACME\n                                          the ACME project in Jira   not used\n\n skills / board page ──▶ board.py (same commands, same rules, same error/fix text)\n                            ├── Board: local ──▶ kanban/tickets.json\n                            └── Board: jira  ──▶ Jira REST API with YOUR token (~/.slate/)\n                                                   └──▶ Jira board, live for everyone\n\n Setting up (first person):  /slate:init → \"Where should the board live?\" → Jira\n   → jira login (email + API token, checked, saved in ~/.slate/)\n   → jira connect --dry-run (preview: columns to create, epics, issues, links)\n   → yes → jira connect → SLATE.md \"Board: jira …\", tickets.json removed → commit\n\n Joining (everyone else):  git pull → any /slate:* command\n   error: board: you are not signed in to acme.atlassian.net\n   fix: python3 kanban/board.py jira login\n\n A normal day:\n 10:00 Sam   /slate:work → set ACME-14 in_progress → Jira: In Progress, Assignee Sam\n 10:01 Priya /slate:work → next reads Jira live → ACME-14 is Sam's → offers ACME-15\n 13:30 Sam   set ACME-14 review --handoff \"…\" → Jira: Review + comment \"Slate handoff: …\"\n 16:00 PR linked → Waiting for merge (+ PR link) → merged → Done\n\n Columns: Draft·Backlog·Ready (To Do) │ In progress·Review·User testing·Waiting for merge\n          (In Progress) │ Done·Cancelled \"Won't Do\" (Done)\n\n ┌ ACME-14 · People can reset a forgotten password ─────────── Story ┐\n │ Status: Review   Assignee: Sam Lee   Priority: High (= P1)         │\n │ Epic: Phase 1    Labels: area-frontend   Blocked by: ACME-12       │\n │ Links: PR #42 · commit 3f9a2c1                                     │\n │ Description: Summary · Story · Picture · Done when ☑☐ · Try it     │\n │ Comments: Slate handoff · Sam: built X, tests pass                 │\n │ (hidden) Slate data: the whole Slate ticket, nothing lost          │\n └────────────────────────────────────────────────────────────────────┘\n```",
+      "description": "**The one rule: a board lives in ONE place.** SLATE.md's `Board:` line says `local` (the default, today's `kanban/tickets.json`) or `jira <site> <project key>`. A project never has both: in Jira mode board.py refuses to write `tickets.json`, and switching is a deliberate step with a preview (`jira connect`, `jira disconnect`, both with `--dry-run`).\n\n**Same board.py, no server, no MCP.** Skills don't change. board.py keeps every rule, gate and error/fix line; only where the board is stored changes. It talks to Jira's REST API directly with the person's own login (standard library only).\n\n**Signing in.** `jira login` asks for the Jira email and API token (with the link to make one), checks them, and saves them in `~/.slate/` with user-only permissions (or the `SLATE_JIRA_TOKEN` / `SLATE_JIRA_EMAIL` environment variables for CI). Never in the repo, never printed. The guard hook stops agents reading that file. `jira logout`, `jira whoami`. Who may see or change the project is Jira's own permissions.\n\n**Connecting.** `jira connect SITE PROJECT --dry-run` shows: who you are and your rights, columns to create or reuse, phases → epics, tickets → issues, dependencies → links. `jira connect` does it, writes SLATE.md's `Board:` line and removes `kanban/tickets.json` (git keeps it). Tickets take Jira's keys; the old Slate id is kept so `show SLATE-014` still finds ACME-131.\n\n**Columns.** Slate's states become Jira statuses with the right category (Draft/Backlog/Ready → To Do; In progress/Review/User testing/Waiting for merge → In Progress; Done/Cancelled → Done, Cancelled closed as \"Won't Do\"). A new project gets them created plus a workflow with the same allowed moves (free = any to any; strict or `from=` rules = the same paths). An existing project with its own columns is mapped after asking, one column at a time; the map is kept in SLATE.md. `add-status`, `rename-status`, `remove-status`, `reorder-statuses`, `set-meta workflow=` keep Jira in step. Without admin rights Slate asks for a Jira admin with the exact list, and can carry on with a mapping. `jira statuses [--dry-run]` compares and fixes later.\n\n**Where each part of a ticket goes.** Key = id; Summary = title; status = column; Assignee = claim (branch and time in the hidden data); priority P0–P3 = Highest/High/Medium/Low (changeable); phase = Epic (unscheduled phases get the label `slate-unscheduled`); areas and labels = labels (`area-board`); depends on = \"is blocked by\" links; handoff notes = comments starting \"Slate handoff\"; commits and PR = links on the issue; story, picture, done when, tests, try it yourself, user test results and checks = a readable description plus the hidden Slate data; rank = order; board settings = hidden data on the project; bug tickets = issue type Bug.\n\n**Changes made in Jira.** Jira wins for the fields Jira shows (title, status, assignee, priority, epic, links, comments); Slate's hidden data wins for the rest. A move made in Jira that skipped a Slate gate (no handoff note, no merged PR) is reported by `status` and `doctor` with who did it and a fix; never silently undone.\n\n**Every command in Jira mode.** Reads (`next`, `list`, `show`, `status`, `export`) read Jira live. Writes (`new`, `add`, `edit`, `rerank`, `note`, `set` and every gate, `claim`, `release`, `promote`, `cancel`, `uncancel`, `check-item`, `uncheck-item`, `usertest`, `link`, phase and status commands) change Jira after the same checks. The plan preview (`add --dry-run`, `batch-check`, `discard-preview`) stays local. `remove` never deletes a Jira issue (label `slate-removed`, hidden; `restore` clears it). `check` and `doctor` add Jira checks (signed in, reachable, permissions, columns match, changes made in Jira). `serve` shows the Jira board live; clicks change Jira. `copy-to` and `export --json` make a local snapshot. `diff`, `sync`, `merge-driver`, `install-merge-driver`, `unlock`, `lock`, `unlock-write` aren't needed (one shared board) and refuse with a plain explanation. Two people starting the same ticket in the same second: only one claim wins; the other gets `ask the user:`.\n\n**Leaving Jira.** `jira disconnect --dry-run` then `jira disconnect` write `tickets.json` from Jira and set SLATE.md back to local; the Jira issues stay as they are.\n\n**Out of scope:** Jira Server / Data Center, GitHub Projects, a hosted board, an MCP server, offline Jira mode, using both at once, installing Jira automations to enforce Slate's gates in Jira's screens, rewriting old plan docs to the new ids.\n\n**Where the board lives: three choices, asked in /slate:init and /slate:upgrade.**\n```\n Where should this project's board live?\n   (a) Slate board in the repo   — today's kanban/tickets.json            → Board: local\n   (b) Jira                      — Jira is the one board                  → Board: jira\n   (c) Both, kept in step        — repo board + Jira, synced both ways    → Board: both  (SLATE-002)\n Move the tickets you already have?   (yes = migrate them · no = start the new place empty)\n```\nThe choice is written to SLATE.md next to Board server and Board port, with the Jira settings:\n```\n Board: jira                      (local | jira | both)\n Jira site: https://acme.atlassian.net\n Jira project: ACME\n Jira match: property, key, label, title    (how a Slate ticket and a Jira issue are paired, in order)\n Jira sync: on start, every 5m              (both only: when the two are synced)\n```\nChanging it later is `/slate:upgrade` or `/slate:sync` (\"move the board\"), always with a `--dry-run` preview and the migrate question. Issues already in the Jira project (no Slate data yet) come in as Slate drafts, so /slate:plan can finish them.\n\n**Ticket ids and pairing (all modes).** In Jira mode the Jira key is the ticket id. Every Jira issue Slate knows also carries its Slate id three ways: in hidden Slate data, as a label (`slate-SLATE-014`) and at the start of the title (`[SLATE-014] People can reset…`). To find the pair of a ticket, Slate tries the `Jira match` order: hidden data first (people can't break it by accident), then the key (when the Jira key already equals the Slate id), then the label, then the title. An issue whose title or label disagrees with its Slate id is reported with the fix (`ask the user:` retitle/relabel it, or `jira tag ACME-131 SLATE-014`), never guessed.",
+      "acceptance": [
+        "SLATE.md's Board: line chooses local (the default) or Jira, and existing projects keep working unchanged",
+        "With Board: local every command behaves exactly as before (the existing test suite passes untouched)",
+        "With Board: jira, nothing ever writes kanban/tickets.json",
+        "jira login checks the account and saves it only in the user's home folder, never in the repo or in any output",
+        "An agent cannot read the saved Jira token (the guard hook blocks it)",
+        "A missing or expired login gives an error line plus a fix line naming jira login",
+        "jira connect --dry-run shows the columns, epics, tickets and links it would create and changes nothing",
+        "jira connect moves every ticket, phase, dependency, note, check and user test result into Jira with nothing lost",
+        "Connecting and then disconnecting gives back the same board",
+        "Old ids still work after connecting (show SLATE-014 shows the Jira issue it became)",
+        "Slate's columns are created in Jira with the right categories and the same allowed moves, or mapped onto existing columns after asking",
+        "Without Jira admin rights, Slate asks for an admin with the exact list of columns needed",
+        "Every board.py command works in Jira mode with the same rules and the same error and fix wording, or refuses with a plain explanation where it isn't needed",
+        "A ticket one person starts is skipped by everyone else's next straight away",
+        "When two people start the same ticket at the same moment, only one gets it and the other is asked",
+        "Changes made directly in Jira show up in Slate, and gates skipped in Jira are reported with a fix, never silently undone",
+        "remove never deletes a Jira issue",
+        "The board page shows the Jira board live and its clicks change Jira",
+        "jira disconnect brings the board back to tickets.json",
+        "Docs, skills (init, plan, work, status, sync, upgrade), TEST.md, the 0.6.0 CHANGELOG and upgrade notes explain Jira mode",
+        "/slate:init and /slate:upgrade ask where the board lives (Slate board, Jira, or both) and whether to migrate the existing tickets, and write the answer and Jira settings to SLATE.md",
+        "Issues already in the Jira project come in as Slate drafts when the project is connected",
+        "Every Jira issue Slate knows carries its Slate id in hidden data, as a label and at the start of its title",
+        "Pairing follows SLATE.md's Jira match order, and a title or label that disagrees with the Slate id is reported with a fix instead of guessed"
+      ],
+      "test_scenarios": [
+        "When the same commands run in local mode and in Jira mode (against a fake Jira), then the output and exit codes match",
+        "When SLATE.md has no Board: line or Board: local, then no Jira request is ever made",
+        "When a Jira-mode command would write kanban/tickets.json, then it refuses with error and fix lines",
+        "When jira login is given a wrong token, then nothing is saved and the output has error and fix lines",
+        "When an agent tries to read the Slate credentials file, then the guard hook blocks it",
+        "When jira connect --dry-run runs, then no Jira write request is sent",
+        "When a board is connected and then disconnected, then the board is identical to the start",
+        "When the Jira project lacks a Slate column and the user is not an admin, then the output is ask the user with the list",
+        "When Sam has claimed a ticket, then Priya's next skips it",
+        "When two claims on one ticket race, then exactly one wins and the other is asked",
+        "When an issue was moved to Done in Jira without a merged PR, then doctor warns with who did it and a fix",
+        "When remove runs in Jira mode, then no issue is deleted",
+        "When Jira is unreachable or rate-limits, then the output has error and fix lines and nothing is half-written",
+        "When add-status runs in Jira mode, then the Jira status and workflow are updated too",
+        "When the board page is served in Jira mode, then a click to move a ticket changes the Jira issue",
+        "When an old Slate id is shown after connecting, then the Jira issue it became is shown",
+        "When init is answered Jira with migrate no, then the Jira project starts with only the issues it already had",
+        "When a Jira issue has no Slate data, then connecting brings it in as a draft",
+        "When Jira match is label, title and an issue's label and title name different Slate ids, then it is reported and not paired",
+        "When the Jira key equals the Slate id, then the issue pairs by key with no label or title needed"
+      ],
+      "user_tests": [
+        {
+          "title": "Connect a project to Jira",
+          "setup": "A free Jira Cloud site with an empty Scrum or Kanban project, an API token, and a throwaway repo with a few Slate tickets.",
+          "steps": [
+            "Run /slate:init (or /slate:sync, 'move the board to Jira') and choose Jira",
+            "Give the site, the project key and your login",
+            "Read the preview, then say yes"
+          ],
+          "expect": "The Jira board shows Slate's columns and every ticket; SLATE.md says Board: jira …; kanban/tickets.json is gone.",
+          "required": true
+        },
+        {
+          "title": "Two people, one board",
+          "setup": "A second Jira user and a second clone of the same repo.",
+          "steps": [
+            "In clone 1 run /slate:work and let it start the next ticket",
+            "In clone 2 sign in as the second user and run /slate:work"
+          ],
+          "expect": "Clone 2 skips the ticket clone 1 started and offers the next one; Jira shows who is on what.",
+          "required": true
+        },
+        {
+          "title": "Read a ticket in Jira",
+          "setup": "The connected project from the first test.",
+          "steps": [
+            "Open any issue in Jira"
+          ],
+          "expect": "The summary, story, picture, done-when ticks and try-it-yourself steps are readable in the issue; handoff notes are comments.",
+          "required": true
+        },
+        {
+          "title": "A change made in Jira",
+          "setup": "The connected project.",
+          "steps": [
+            "Drag a ticket that has no merged PR to Done in Jira",
+            "Run /slate:status"
+          ],
+          "expect": "A warning names who moved it and asks whether to keep it or move it back.",
+          "required": true
+        },
+        {
+          "title": "Leave Jira",
+          "setup": "The connected project.",
+          "steps": [
+            "Run python3 kanban/board.py jira disconnect --dry-run, then without --dry-run"
+          ],
+          "expect": "kanban/tickets.json is back with every ticket and SLATE.md says Board: local; the Jira issues are untouched.",
+          "required": true
+        }
+      ],
+      "technical": "- Storage seam: read_board / load_for_write / write_board / WriteLock go behind a store. LocalStore = today's code untouched. JiraStore loads the whole board from Jira (JQL search + issue and project entity properties) and writes by diffing the before/after board into Jira calls (create, edit, transition, assignee, comments, issue links, remote links, rank, properties). Every rule and validation stays shared.\n- Jira Cloud REST v3 + Agile 1.0 via urllib: /myself, /search/jql, /issue, /issue/{key}/transitions, /issue/{key}/properties/slate, /project/{key}/properties/slate-board, /issueLink, /issue/{key}/remotelink, /issue/{key}/comment, /statuses, /workflows (create/update), /rest/agile/1.0/issue/rank. Descriptions and comments as Atlassian Document Format via a small writer. Confirm exact endpoints on a live site before release.\n- Entity property limit 32 KB: split long tickets across slate, slate-2, …\n- Concurrency: compare each issue's updated time read at load; re-read and retry once; claims = assign, then read back.\n- Settings: SLATE.md Board:, Jira status map and priority map. Credentials ~/.slate/credentials.json (0600; Windows user profile) or SLATE_JIRA_EMAIL / SLATE_JIRA_TOKEN.\n- Tests: a fake Jira (http.server) in tests/; a parity test runs commands in both modes.\n- Release 0.6.0: spec decision (Jira replaces 'no external tracker'), CLAUDE.md §5 docs checklist, version bump everywhere.",
+      "plan_doc": "docs/plans/2026-12-07-jira-boards.md",
+      "phase": "TEAM",
+      "areas": [
+        "board",
+        "page",
+        "hooks",
+        "skills",
+        "docs",
+        "release"
+      ],
+      "priority": "P1",
+      "rank": 1,
+      "status": "backlog",
+      "depends_on": [],
+      "unlocks": [
+        "SLATE-002"
+      ],
+      "estimate": "10d",
+      "labels": [
+        "jira",
+        "team"
+      ],
+      "handoff": []
+    },
+    {
+      "id": "SLATE-002",
+      "title": "Teams can keep the Slate board and Jira in step, both ways",
+      "summary": "A project can keep its Slate board in the repo and in Jira at the same time. Slate syncs the two both ways by itself: new tickets on either side appear on the other, changes are copied across, and anything changed on both sides waits for a person to decide.",
+      "story": "Leila's developers plan and build with Slate in the repo; Leila and the other managers live in Jira. Leila adds a ticket in Jira for a customer request; the next time Sam runs /slate:status it is on his board as a draft, and Jira shows it tagged [SLATE-016]. Sam's agent moves SLATE-014 to Review; a few minutes later Leila sees it in Jira's Review column. When Leila and Sam both rename the same ticket, neither rename is lost: /slate:sync shows both and Sam picks one.",
+      "visual": "```\n Board: both    — the repo board stays the one Slate works on; Jira follows it, both ways\n\n  kanban/tickets.json  ◀──── board.py jira sync ────▶  Jira project ACME\n   (fast, git, offline)        (when: SLATE.md \"Jira sync\")     (PMs, managers, Jira users)\n\n When does it run?\n   • every /slate:* command, step 0 (on start)          • before a claim (set in_progress / claim)\n   • the board server every 5m while it runs            • by hand: board.py jira sync [--dry-run]\n\n What it does, ticket by ticket (base = how the ticket looked at the last sync):\n   new on the board        ──▶ new Jira issue   \"[SLATE-015] Title\"  label slate-SLATE-015\n   new in Jira (ACME-140)  ──▶ new Slate DRAFT  SLATE-016 · Jira gets the tag back\n   changed on one side     ──▶ copied to the other side\n   changed on BOTH sides   ──▶ left alone, listed:  \"SLATE-014 title differs; pick one\"\n                                → /slate:sync walks the user through it, one at a time\n   removed / deleted       ──▶ never deleted on the other side; reported\n\n Pairing order (SLATE.md \"Jira match\"):  hidden data → key → label → title\n   ACME-131 \"[SLATE-014] Reset password\"  label slate-SLATE-014   → pairs with SLATE-014\n   ACME-142 \"Reset password\"  (no tag)                              → \"tag it? jira tag ACME-142 SLATE-0xx\"\n```",
+      "description": "**What \"both\" means.** The repo board (`kanban/tickets.json`) stays the board Slate works on: fast, in git, works offline, every rule and gate as today. Jira is kept in step with it in both directions, so people who live in Jira (product managers, managers, other teams) see and change the same tickets.\n\n**When it syncs** (`Jira sync:` in SLATE.md, default `on start, every 5m`): at step 0 of every /slate:* command; just before a claim (`set … in_progress`, `claim`), so a ticket someone started in Jira isn't started twice; every N minutes while the board server runs; and by hand with `board.py jira sync` (`--dry-run` shows what would change). No cron job to set up.\n\n**What it does, ticket by ticket.** For each pair it compares three versions: the repo board, Jira, and the base (how the ticket looked at the last sync, kept in the issue's hidden Slate data so every clone shares it).\n- New ticket on the board → new Jira issue, tagged `[SLATE-015]` in the title and `slate-SLATE-015` as a label.\n- New issue in Jira → new Slate **draft** with the next Slate id (it lacks story, done-when and so on; /slate:plan finishes it), and the tag is written back to Jira.\n- Changed on one side only → copied to the other (status moves go through Jira's transitions; a move in Jira that skips a Slate gate is reported, as in Jira mode).\n- Changed on both sides since the last sync → neither is overwritten. It is listed (`status`, `doctor`) and `/slate:sync` walks the user through it one ticket at a time, like a git merge conflict today.\n- Removed, cancelled or deleted on one side → never deleted on the other; reported with the fix.\n\n**Pairing.** As in SLATE-001: the `Jira match` order (default hidden data, key, label, title). A Jira issue whose tag disagrees, or a tagless issue whose title matches a Slate ticket, is reported with `ask the user:` (`jira tag ACME-142 SLATE-014` or retitle it), never paired by guess.\n\n**Git.** The sync changes `tickets.json` like any other board.py command, so changes are committed as usual; the merge driver still merges two clones' boards.\n\n**Out of scope:** syncing more than one Jira project with one board, real-time push from Jira (webhooks), syncing Jira fields Slate has no place for (sprints, story points, custom fields).",
+      "acceptance": [
+        "With Board: both, Slate works on the repo board as today and Jira is kept in step in both directions",
+        "A new ticket on the board appears in Jira tagged with its Slate id in the title and as a label",
+        "A new issue made in Jira appears on the board as a Slate draft with the next Slate id, and the tag is written back to Jira",
+        "A change made on one side only reaches the other side at the next sync",
+        "A ticket changed on both sides since the last sync is never overwritten; it is listed and /slate:sync walks the user through it",
+        "Nothing is ever deleted on one side because it was removed or deleted on the other",
+        "Sync runs at the start of every /slate:* command, before a claim, every few minutes while the board server runs, and by hand, as SLATE.md's Jira sync says",
+        "jira sync --dry-run shows what would change on each side and changes nothing",
+        "A ticket started in Jira by someone else is not offered by next after the sync",
+        "Tag mismatches and tagless look-alikes are reported with a fix, never paired by guess",
+        "Docs, skills (status, sync, work, init, upgrade), TEST.md, CHANGELOG and upgrade notes explain both mode"
+      ],
+      "test_scenarios": [
+        "When a ticket is added on the board and sync runs, then one Jira issue is created with the title tag and the label",
+        "When an issue is created in Jira and sync runs, then one Slate draft is created and the Jira issue gets the tag",
+        "When sync runs twice in a row with no changes, then nothing is written on either side",
+        "When only Jira changed a ticket's status, then the board gets the new status with a history note naming who moved it",
+        "When the title changed on both sides since the last sync, then neither side changes and the conflict is listed",
+        "When an issue is deleted in Jira, then the Slate ticket is kept and the deletion is reported",
+        "When jira sync --dry-run runs, then no write happens on either side",
+        "When someone was assigned the issue in Jira, then next skips that ticket after the sync",
+        "When an issue's label says SLATE-014 and its title says SLATE-015, then it is reported and not paired",
+        "When Jira is unreachable during a sync, then the board is unchanged and the output has error and fix lines",
+        "When Jira sync says manual, then no command syncs unless jira sync is run"
+      ],
+      "user_tests": [
+        {
+          "title": "A ticket made on the board shows up in Jira",
+          "setup": "A throwaway repo set to Board: both with a free Jira Cloud project.",
+          "steps": [
+            "Add a ticket with /slate:plan",
+            "Run python3 kanban/board.py jira sync",
+            "Open the Jira project"
+          ],
+          "expect": "The ticket is there, titled [SLATE-0xx] …, with the label slate-SLATE-0xx.",
+          "required": true
+        },
+        {
+          "title": "A ticket made in Jira shows up on the board",
+          "setup": "The same repo and project.",
+          "steps": [
+            "Create an issue in Jira",
+            "Run /slate:status"
+          ],
+          "expect": "The board has a new draft for it, and the Jira issue now carries the Slate id in its title and labels.",
+          "required": true
+        },
+        {
+          "title": "A change on both sides",
+          "setup": "The same repo and project.",
+          "steps": [
+            "Change a ticket's title on the board",
+            "Change the same ticket's title in Jira",
+            "Run /slate:sync"
+          ],
+          "expect": "Neither title was overwritten; /slate:sync shows both and asks which to keep.",
+          "required": true
+        }
+      ],
+      "technical": "- Three-way per-ticket merge: base = last-synced Slate ticket in the issue property `slate-base`; ours = tickets.json; theirs = Jira fields projected onto the Slate ticket. Reuse the merge driver's ticket-by-ticket merge; conflicts go to the same conflict list /slate:sync already walks.\n- Pairing order from SLATE.md `Jira match`; tag writer for title prefix and `slate-<ID>` label.\n- Triggers: a `jira sync --if-due` call in skills' step 0 and before claims (cheap when not due: one JQL `updated >= last sync`); serve's background thread every `Jira sync` interval. Last sync time per clone in kanban/.slate-jira-sync.json (gitignored).\n- Reuses SLATE-001's Jira client, field mapping, ADF writer and fake Jira in tests.",
+      "plan_doc": "docs/plans/2026-12-07-jira-boards.md",
+      "phase": "TEAM",
+      "areas": [
+        "board",
+        "page",
+        "skills",
+        "docs",
+        "release"
+      ],
+      "priority": "P1",
+      "rank": 2,
+      "status": "backlog",
+      "depends_on": [
+        "SLATE-001"
+      ],
+      "unlocks": [],
+      "estimate": "6d",
+      "labels": [
+        "jira",
+        "team",
+        "sync"
+      ],
+      "handoff": []
+    }
+  ]
 }
