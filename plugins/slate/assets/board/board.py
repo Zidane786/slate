@@ -6283,23 +6283,32 @@ def can_bind(host: str, port: int) -> bool:
     stops) don't hold the port; the test binds the same way. SO_REUSEADDR also lets a bind share a port with
     a listener on another address (BSD: 127.0.0.1 next to 0.0.0.0), so a connect checks nobody listens.
     Windows: the server binds without options (SO_REUSEADDR there would let it take a port someone holds); the
-    test binds exclusively, which is instant and also fails on a listener on another address. Only when that
-    fails (it may on TIME_WAIT leftovers too) does it ask whether anybody listens (a refused connect takes ~2 s)."""
-    s = socket.socket(socket.AF_INET6 if ":" in (host or "") else socket.AF_INET)
+    test binds exclusively, which is instant. Windows lets a specific address (127.0.0.1) bind next to a
+    listener on the wildcard (0.0.0.0), so the wildcard is bound exclusively too. Only when either bind fails
+    (it may on TIME_WAIT leftovers too) does it ask whether anybody listens (a refused connect takes ~2 s)."""
+    host = host or "127.0.0.1"
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    if os.name != "nt":
+        return _binds(family, host, port, reuse=True) and not someone_listens(host, port)
+    wildcard = "::" if family == socket.AF_INET6 else "0.0.0.0"
+    bound = _binds(family, host, port) and (host == wildcard or _binds(family, wildcard, port))
+    return bound or not someone_listens(host, port)
+
+
+def _binds(family: int, host: str, port: int, reuse: bool = False) -> bool:
+    """Can a socket bind host:port right now? reuse: SO_REUSEADDR (macOS / Linux); otherwise exclusively on Windows."""
+    s = socket.socket(family)
     try:
-        if os.name != "nt":
+        if reuse:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         elif hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)  # type: ignore[attr-defined]
-        s.bind((host or "127.0.0.1", port))
-        bound = True
+        s.bind((host, port))
+        return True
     except OSError:
-        bound = False
+        return False
     finally:
         s.close()
-    if os.name == "nt":
-        return bound or not someone_listens(host, port)
-    return bound and not someone_listens(host, port)
 
 
 def someone_listens(host: str, port: int, timeout: float = 3.0) -> bool:

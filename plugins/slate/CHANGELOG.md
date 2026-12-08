@@ -141,7 +141,8 @@ Board schema **3** (unchanged; `meta.members` and a ticket's `owner` are new opt
   doesn't say where its board lives (one started by an older Slate). `kanban/.slate-serve.json`
   and `/api/info` now say where the board lives (`storage`).
 - A restarted board page gets its usual port back. On macOS and Linux, connections closed a
-  moment ago made a free port look taken, so the page moved to the next port for a minute.
+  moment ago made a free port look taken, so the page moved to the next port for a minute. On
+  Windows, a port another program listens on for every address (`0.0.0.0`) is still seen as taken.
 - `serve --ensure` no longer calls a slow board page "stale". On a Jira board the page checks Jira
   before it answers, so `--ensure` gave up on it, dropped its record, and `serve --stop` then
   couldn't find it. It now waits for a slow page.
