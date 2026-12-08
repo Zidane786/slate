@@ -527,6 +527,7 @@
       "title": "The board page shows who owns each ticket",
       "summary": "On the board page every card says who owns it, the ticket's details say it too, and an Owner filter shows just one person's tickets.",
       "story": "Priya opens the board page in the morning and picks Owner: Priya. She sees only her tickets. On the others, each card says Sam or Nobody, so she knows who to ask and what is free to take.",
+      "visual": "Filter row:  [Phase] [Area] [Priority] [Status] [Owner ▾]\n                                          ☐ Priya  3\n                                          ☑ Sam    2\n                                          ☐ Lee    0\n                                          ☐ Nobody 10\nCard:   ┌ ACME-003 · The reset email is clear ┐\n        │ owner: Sam                          │\n        └─────────────────────────────────────┘\nDetails: Owner: Sam   (or: Owner: Nobody yet)",
       "description": "Owners were added in 0.6 (assign, new --owner, and the Jira assignee), but the board page didn't show them. This adds the owner to each card and to the ticket's details, and an Owner filter next to Phase, Area, Priority and Status, with every owner on the board, the team list, and Nobody. It works the same on a local board and a Jira board, in the live and the view-only page.",
       "acceptance": [
         "Each card with an owner shows the owner's name",
