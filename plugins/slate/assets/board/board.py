@@ -6396,6 +6396,11 @@ def live_server(rec: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if not rec or not is_int(rec.get("pid")) or not isinstance(rec.get("url"), str) or not pid_alive(rec["pid"]):
         return None
     kind, info = probe(rec["url"])
+    for _retry in range(3):  # a Jira board's /api/info checks Jira: give a slow page time before calling it stale
+        if kind != "busy":
+            break
+        time.sleep(0.5)
+        kind, info = probe(rec["url"], timeout=5.0)
     return rec if kind == "slate" and same_board(info) else None
 
 

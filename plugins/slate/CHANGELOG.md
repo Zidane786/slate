@@ -142,6 +142,9 @@ Board schema **3** (unchanged; `meta.members` and a ticket's `owner` are new opt
   and `/api/info` now say where the board lives (`storage`).
 - A restarted board page gets its usual port back. On macOS and Linux, connections closed a
   moment ago made a free port look taken, so the page moved to the next port for a minute.
+- `serve --ensure` no longer calls a slow board page "stale". On a Jira board the page checks Jira
+  before it answers, so `--ensure` gave up on it, dropped its record, and `serve --stop` then
+  couldn't find it. It now waits for a slow page.
 - The guard no longer refuses reading the board over HTTP with `curl -o FILE` or `wget -O FILE`
   (for example `curl -s -o /dev/null http://127.0.0.1:8088/tickets.json` after restarting the
   board page). Downloading over `kanban/tickets.json` itself is still refused.

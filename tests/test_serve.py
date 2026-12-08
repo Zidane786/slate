@@ -913,3 +913,38 @@ def test_when_neither_the_record_nor_the_server_says_the_storage_then_ensure_res
         if old.poll() is None:
             old.kill()
             old.wait()
+
+
+# ---- A board page that answers slowly (a Jira board: /api/info checks Jira) is not "stale" ----------------
+
+def _board_module():
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "plugins" / "slate" / "assets" / "board" / "board.py"
+    spec = importlib.util.spec_from_file_location("board_serve_slow", str(path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_a_slow_board_page_is_still_live_not_stale(monkeypatch) -> None:
+    mod = _board_module()
+    rec = {"pid": os.getpid(), "url": "http://127.0.0.1:9/", "board_path": mod.board_path_str()}
+    answers = [("busy", None), ("slate", {"board_path": mod.board_path_str()})]
+    timeouts = []
+
+    def slow_probe(url, timeout=1.5):
+        timeouts.append(timeout)
+        return answers.pop(0)
+
+    monkeypatch.setattr(mod, "probe", slow_probe)
+    assert mod.live_server(rec) is rec
+    assert len(timeouts) == 2 and timeouts[1] > timeouts[0]  # asked again, waiting longer
+
+
+def test_a_board_page_that_never_answers_is_not_live(monkeypatch) -> None:
+    mod = _board_module()
+    rec = {"pid": os.getpid(), "url": "http://127.0.0.1:9/", "board_path": mod.board_path_str()}
+    monkeypatch.setattr(mod, "probe", lambda url, timeout=1.5: ("busy", None))
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    assert mod.live_server(rec) is None
