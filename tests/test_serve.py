@@ -480,7 +480,8 @@ def test_ensure_starts_once_then_reuses(board: Board, cleanup: List[int]) -> Non
     r = board.ok("serve", "--ensure", "--port", str(port))
     rec = runtime(board)
     assert rec is not None
-    assert set(rec) == {"pid", "host", "port", "url", "started", "board_path", "slate_version"}
+    assert set(rec) == {"pid", "host", "port", "url", "started", "board_path", "slate_version", "storage"}
+    assert rec["storage"] == "local"
     assert rec["port"] == port and rec["host"] == "127.0.0.1" and rec["url"] == f"http://127.0.0.1:{port}/"
     assert rec["slate_version"] == VERSION and os.path.normcase(rec["board_path"]) == os.path.normcase(str(board.tickets.resolve()))
     assert rec["url"] in r.stdout and "background" in r.stdout
@@ -783,3 +784,132 @@ def test_release_as_the_claim_holder(live: Live, board: Board) -> None:
 def test_as_must_be_text(live: Live) -> None:
     code, out, _ = live.post("/api/note", {"id": "ACME-001", "text": "x", "as": 7})
     assert code == 400 and out["errors"][0]["message"]
+
+
+# --------------------------------------------------------------------------- SLATE-008: the port and the storage
+
+
+def board_module() -> Any:
+    import importlib.util
+    path = Path(__file__).resolve().parents[1] / "plugins" / "slate" / "assets" / "board" / "board.py"
+    spec = importlib.util.spec_from_file_location("board_serve_ports", str(path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def closed_connections_on(port: int) -> None:
+    """Accept a few connections on port and close them (the server side first, as the board server does with
+    HTTP/1.0), then stop listening: on macOS and Linux the port is left with TIME_WAIT leftovers only."""
+    srv = socket.socket()
+    if os.name != "nt":
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as the board server
+    srv.bind(("127.0.0.1", port))
+    srv.listen(5)
+    try:
+        for _ in range(3):
+            cli = socket.create_connection(("127.0.0.1", port), timeout=5)
+            conn, _addr = srv.accept()
+            conn.close()
+            time.sleep(0.05)
+            cli.close()
+    finally:
+        srv.close()
+
+
+def test_when_the_board_port_only_has_closed_connections_left_then_can_bind_says_it_is_free() -> None:
+    board = board_module()
+    port = free_port()
+    closed_connections_on(port)
+    assert board.can_bind("127.0.0.1", port)
+
+
+def test_a_port_something_listens_on_stays_taken_whatever_address_it_listens_on() -> None:
+    board = board_module()
+    for addr in ("127.0.0.1", "0.0.0.0"):
+        port = free_port()
+        holder = socket.socket()
+        holder.bind((addr, port))
+        holder.listen(1)
+        try:
+            assert not board.can_bind("127.0.0.1", port), addr
+        finally:
+            holder.close()
+
+
+def test_a_restarted_board_page_gets_its_usual_port_back(board: Board, cleanup: List[int]) -> None:
+    """The real-Jira run: stop, then start again at once; the page moved to the next port for a minute."""
+    board.write(demo_doc())
+    port = free_port()
+    board.ok("serve", "--ensure", "--port", str(port))
+    for _ in range(3):  # leave closed connections on the port, as a page polling it does
+        assert request(port, "GET", "/api/info")[0] == 200
+    board.ok("serve", "--stop")
+    r = board.ok("serve", "--ensure", "--port", str(port))
+    assert runtime(board)["port"] == port, r.stdout
+    assert "is taken" not in r.stdout
+
+
+def test_info_says_where_the_board_lives(live: Live) -> None:
+    assert live.info["storage"] == "local"
+
+
+def test_when_an_old_record_does_not_say_the_storage_then_ensure_asks_the_server(board: Board,
+                                                                                  cleanup: List[int]) -> None:
+    board.write(demo_doc())
+    port = free_port()
+    board.ok("serve", "--ensure", "--port", str(port))
+    rec = runtime(board)
+    old = {k: v for k, v in rec.items() if k != "storage"}
+    (board.dir / ".slate-serve.json").write_text(json.dumps(old), encoding="utf-8")
+    r = board.ok("serve", "--ensure", "--port", str(port))
+    assert "already running" in r.stdout and runtime(board)["pid"] == rec["pid"]
+
+
+def test_when_neither_the_record_nor_the_server_says_the_storage_then_ensure_restarts_it(
+        board: Board, cleanup: List[int], tmp_path: Path) -> None:
+    """A board server from before 0.6 doesn't say where its board lives: restart it to be safe, same port."""
+    board.write(demo_doc())
+    port = free_port()
+    code = ("import http.server, json, os, socketserver, sys\n"
+            "class H(http.server.BaseHTTPRequestHandler):\n"
+            "    def do_GET(self):\n"
+            "        body = json.dumps({'slate': True, 'version': '0.5.0', 'board_path': sys.argv[2],\n"
+            "                           'pid': os.getpid()}).encode('utf-8')\n"
+            "        self.send_response(200)\n"
+            "        self.send_header('Content-Type', 'application/json')\n"
+            "        self.send_header('Content-Length', str(len(body)))\n"
+            "        self.end_headers()\n"
+            "        self.wfile.write(body)\n"
+            "    def log_message(self, *a):\n"
+            "        pass\n"
+            "class S(http.server.HTTPServer):\n"
+            "    allow_reuse_address = os.name != 'nt'\n"
+            "    def server_bind(self):\n"
+            "        socketserver.TCPServer.server_bind(self)\n"
+            "        self.server_name, self.server_port = 'localhost', self.server_address[1]\n"
+            "S(('127.0.0.1', int(sys.argv[1])), H).serve_forever()\n")
+    old = subprocess.Popen([sys.executable, "-c", code, str(port), str(board.tickets.resolve())],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    cleanup.append(old.pid)
+    try:
+        def answers() -> bool:
+            try:
+                return request(port, "GET", "/api/info")[0] == 200
+            except OSError:
+                return False
+        assert wait_for(answers)
+        (board.dir / ".slate-serve.json").write_text(json.dumps({
+            "pid": old.pid, "host": "127.0.0.1", "port": port, "url": f"http://127.0.0.1:{port}/",
+            "started": "2026-01-01T00:00:00Z", "board_path": str(board.tickets.resolve()),
+            "slate_version": "0.5.0"}), encoding="utf-8")
+        r = board.ok("serve", "--ensure", "--port", str(port))
+        assert "restart" in r.stdout.lower(), r.stdout
+        rec = runtime(board)
+        assert rec["port"] == port and rec["pid"] != old.pid and rec["storage"] == "local", r.stdout
+        assert old.wait(10) is not None
+        assert request(port, "GET", "/api/info")[1]["storage"] == "local"
+    finally:
+        if old.poll() is None:
+            old.kill()
+            old.wait()

@@ -123,6 +123,16 @@ Board schema **3** (unchanged; `meta.members` and a ticket's `owner` are new opt
   Linux use their system certificates as before.
 - Every sign-in hint now says to run `jira login` in a separate terminal window. The agent's `!`
   prompt can't type answers, so the login can't run there.
+- The board page follows the board. `jira connect` and `jira disconnect` restart a running board
+  page server on its port, so the open page shows the board from its new place (reload it).
+  `serve --ensure` also restarts a server that shows the board from its old place, or that
+  doesn't say where its board lives (one started by an older Slate). `kanban/.slate-serve.json`
+  and `/api/info` now say where the board lives (`storage`).
+- A restarted board page gets its usual port back. On macOS and Linux, connections closed a
+  moment ago made a free port look taken, so the page moved to the next port for a minute.
+- The guard no longer refuses reading the board over HTTP with `curl -o FILE` or `wget -O FILE`
+  (for example `curl -s -o /dev/null http://127.0.0.1:8088/tickets.json` after restarting the
+  board page). Downloading over `kanban/tickets.json` itself is still refused.
 
 ### Security
 

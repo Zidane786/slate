@@ -592,3 +592,55 @@ def test_bash_download_and_python_moves_are_blocked(command: str, tmp_path: Path
 def test_reading_via_curl_wget_python_still_allowed(command: str, tmp_path: Path) -> None:
     result = run_guard(payload("Bash", {"command": command}), cwd=tmp_path)
     assert result.returncode == 0, (command, result.stderr)
+
+
+# ---------------- SLATE-008: reading the board over HTTP is never blocked ----------------
+
+BOARD_URL = "http://127.0.0.1:8059/tickets.json"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # the command from the real-Jira run: restart the board page, then check it answers
+        "python3 kanban/board.py serve --stop && python3 kanban/board.py serve --ensure && "
+        f"curl -s -o /dev/null -w '%{{http_code}}' {BOARD_URL}",
+        f"python3 kanban/board.py serve --stop; python3 kanban/board.py serve --ensure; curl -s {BOARD_URL} | "
+        "python3 -c \"import json,sys; print(len(json.load(sys.stdin)['tickets']))\"",
+        f"python3 kanban/board.py serve --ensure && curl -sf -o /tmp/board.json {BOARD_URL} && jq . /tmp/board.json",
+        f"curl -s -o /dev/null -w '%{{http_code}}' {BOARD_URL}",
+        f"curl -so /tmp/board.json {BOARD_URL}",
+        f"curl -s {BOARD_URL} -o/tmp/board.json",
+        f"curl -s --output /tmp/board.json {BOARD_URL}",
+        f"curl -s --output=/tmp/board.json {BOARD_URL}",
+        f"wget -q -O /tmp/board.json {BOARD_URL}",
+        f"wget -qO /tmp/board.json {BOARD_URL}",
+        f"wget -q --output-document=/tmp/board.json {BOARD_URL}",
+        f"python3 kanban/board.py serve --ensure >/dev/null 2>&1 & sleep 2; wget -q -O /dev/null {BOARD_URL}",
+    ],
+)
+def test_when_a_command_restarts_the_board_page_and_reads_the_board_over_http_then_it_is_allowed(
+        command: str, tmp_path: Path) -> None:
+    result = run_guard(payload("Bash", {"command": command}, cwd=str(tmp_path)), cwd=tmp_path)
+    assert result.returncode == 0, (command, result.stderr)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"python3 kanban/board.py serve --ensure && curl -s -o kanban/tickets.json {BOARD_URL}",
+        f"curl -s -o /dev/null {BOARD_URL} -o kanban/tickets.json {BOARD_URL}",
+        f"curl -s {BOARD_URL} -okanban/tickets.json",
+        f"curl -s --output=kanban/tickets.json {BOARD_URL}",
+        f"wget -qO kanban/tickets.json {BOARD_URL}",
+        f"python3 kanban/board.py serve --ensure; wget -q --output-document kanban/tickets.json {BOARD_URL}",
+        # -O / --remote-name write a file named after the URL (tickets.json): still a direct write
+        f"curl -sO {BOARD_URL}",
+        f"curl -s --remote-name {BOARD_URL}",
+        f"curl -s -o /tmp/board.json {BOARD_URL} && cp /tmp/board.json kanban/tickets.json",
+        "curl -s -o kanban/.slate-unlock.json http://127.0.0.1:8059/x",
+    ],
+)
+def test_when_a_download_writes_the_board_file_itself_then_it_is_still_blocked(command: str, tmp_path: Path) -> None:
+    result = run_guard(payload("Bash", {"command": command}, cwd=str(tmp_path)), cwd=tmp_path)
+    assert result.returncode == 2, command

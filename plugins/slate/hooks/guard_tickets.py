@@ -171,6 +171,29 @@ REDIR_RE = re.compile(r"\d?>>?\|?\s*" + _WORD)
 TEE_RE = re.compile(r"\btee\b((?:\s+-{1,2}[\w-]+)*)((?:\s+" + _WORD + r")+)")
 
 
+# curl -o FILE / --output FILE and wget -O FILE / --output-document FILE (also -oFILE, -so FILE, --output=FILE)
+# name the file they write, like a redirect: `curl -o /dev/null http://127.0.0.1:8088/tickets.json` reads the
+# board over HTTP and writes nothing of the board. curl -O / --remote-name (a file named after the URL) has no
+# named target and stays a write.
+DOWNLOAD_RE = re.compile(r"\b(curl|wget)\b[^|;&]*", re.IGNORECASE)
+CURL_OUT_RE = re.compile(r"(?<=\s)(?:-[a-zA-Z]*o\s*|--output(?:=|\s+))" + _WORD)
+WGET_OUT_RE = re.compile(r"(?<=\s)(?:-[a-zA-Z]*[oO]\s*|--output-(?:document|file)(?:=|\s+))" + _WORD)
+REMOTE_NAME_RE = re.compile(r"(?<=\s)--remote-name(?:-all)?\b")
+
+
+def _download_targets(part: str) -> tuple[str, list[str]]:
+    """(part without curl/wget output options, the files those options name)."""
+    targets: list[str] = []
+
+    def strip(m: re.Match[str]) -> str:
+        out_re = CURL_OUT_RE if m.group(1).lower() == "curl" else WGET_OUT_RE
+        targets.extend(_unquote(t.group(1)) for t in out_re.finditer(m.group(0)))
+        seg = out_re.sub(" ", m.group(0))
+        return REMOTE_NAME_RE.sub(" -O ", seg)  # a file named after the URL: no named target, still a write
+
+    return DOWNLOAD_RE.sub(strip, part), targets
+
+
 def _unquote(word: str) -> str:
     return word[1:-1] if len(word) >= 2 and word[0] == word[-1] and word[0] in "\"'" else word
 
@@ -185,8 +208,8 @@ def bash_writes(command: str, target_re: re.Pattern[str] = TICKETS_RE, skip_boar
         if not target_re.search(part) or (skip_board_py and BOARD_PY_RE.search(part)):
             continue
         # `2>&1` and `>/dev/null` redirections don't write the file.
-        cleaned = re.sub(r"\d?>&\d|\d?>\s*/dev/null", "", part)
-        targets = [_unquote(m.group(1)) for m in REDIR_RE.finditer(cleaned)]
+        cleaned, targets = _download_targets(re.sub(r"\d?>&\d|\d?>\s*/dev/null", "", part))
+        targets += [_unquote(m.group(1)) for m in REDIR_RE.finditer(cleaned)]
         for m in TEE_RE.finditer(cleaned):
             targets += [_unquote(w) for w in re.findall(_WORD, m.group(2))]
         rest = TEE_RE.sub(" ", REDIR_RE.sub(" ", cleaned))

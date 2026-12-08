@@ -6241,7 +6241,7 @@ def cmd_workflow(a: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- serve: the board page, live
 
 
-SERVE_FILE = HERE / ".slate-serve.json"   # {pid, host, port, url, started, board_path, slate_version} while running
+SERVE_FILE = HERE / ".slate-serve.json"   # {pid, host, port, url, started, board_path, slate_version, storage} while running
 SERVE_LOG = HERE / ".slate-serve.log"     # output of a background server (serve --ensure)
 SERVE_PORT = 8088
 SERVE_PORT_TRIES = 20
@@ -6273,18 +6273,41 @@ def url_for(host: str, port: int) -> str:
 
 
 def can_bind(host: str, port: int) -> bool:
-    """Is host:port free right now? Binding is instant everywhere (a refused connect can take
-    ~2 s on Windows, which made free ports look busy)."""
+    """Is host:port free for the board server right now: can a socket with the server's own options bind it,
+    and is nobody listening there?
+
+    macOS / Linux: the server sets SO_REUSEADDR, so closed connections (TIME_WAIT, for a minute after a server
+    stops) don't hold the port; the test binds the same way. SO_REUSEADDR also lets a bind share a port with
+    a listener on another address (BSD: 127.0.0.1 next to 0.0.0.0), so a connect checks nobody listens.
+    Windows: the server binds without options (SO_REUSEADDR there would let it take a port someone holds); the
+    test binds exclusively, which is instant and also fails on a listener on another address. Only when that
+    fails (it may on TIME_WAIT leftovers too) does it ask whether anybody listens (a refused connect takes ~2 s)."""
     s = socket.socket(socket.AF_INET6 if ":" in (host or "") else socket.AF_INET)
     try:
-        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        if os.name != "nt":
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        elif hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)  # type: ignore[attr-defined]
         s.bind((host or "127.0.0.1", port))
-        return True
+        bound = True
     except OSError:
-        return False
+        bound = False
     finally:
         s.close()
+    if os.name == "nt":
+        return bound or not someone_listens(host, port)
+    return bound and not someone_listens(host, port)
+
+
+def someone_listens(host: str, port: int, timeout: float = 3.0) -> bool:
+    """Does a connect to host:port get through? (Refused: nobody listens. No answer: assume somebody does.)"""
+    try:
+        with socket.create_connection((connect_host(host), port), timeout=timeout):
+            return True
+    except ConnectionRefusedError:
+        return False
+    except OSError:
+        return True
 
 
 def speaks_http(host: str, port: int, timeout: float = 3.0) -> bool:
@@ -6326,6 +6349,28 @@ def probe(url: str, timeout: float = 1.5) -> Tuple[str, Optional[Dict[str, Any]]
     if isinstance(data, dict) and data.get("slate") is True:
         return "slate", data
     return "http", None
+
+
+def serve_storage() -> str:
+    """Where the board this process reads lives: "local" (kanban/tickets.json) or "jira:SITE/PROJECT". The board
+    server records it (kanban/.slate-serve.json, /api/info) so serve --ensure can tell a server for the old place."""
+    return "local" if STORE is None else f"jira:{STORE.site}/{STORE.project}"
+
+
+def storage_words(storage: Optional[str]) -> str:
+    if storage is None:
+        return "a place it doesn't say (a board server from before Slate 0.6)"
+    if storage == "local":
+        return "kanban/tickets.json"
+    return f"Jira project {storage.rsplit('/', 1)[-1]}" if storage.startswith("jira:") else storage
+
+
+def served_storage(rec: Dict[str, Any]) -> Optional[str]:
+    """The storage a running server serves: its record says, else its /api/info, else None (unknown)."""
+    if isinstance(rec.get("storage"), str):
+        return rec["storage"]
+    kind, info = probe(rec["url"]) if isinstance(rec.get("url"), str) else ("none", None)
+    return info["storage"] if kind == "slate" and info and isinstance(info.get("storage"), str) else None
 
 
 def same_board(info: Optional[Dict[str, Any]]) -> bool:
@@ -6481,7 +6526,7 @@ def api_info(token: str, cache: Dict[str, Any]) -> Dict[str, Any]:
             "workflow": workflow_name(doc) if doc is not None else "free",
             "statuses": status_setup(doc)["statuses"] if doc is not None else [],
             "unlock_active": unlock, "doctor": {"issues": cache["issues"]},
-            "pid": os.getpid(), "me": whoami(None)}
+            "pid": os.getpid(), "me": whoami(None), "storage": serve_storage()}
 
 
 def body_str(body: Dict[str, Any], key: str, required: bool = True) -> Optional[str]:
@@ -6870,7 +6915,7 @@ def serve_foreground(a: argparse.Namespace) -> int:
     url = url_for(host, port)
     atomic_write(SERVE_FILE, dumps({"pid": os.getpid(), "host": host, "port": port, "url": url,
                                     "started": iso_utc(utcnow()), "board_path": board_path_str(),
-                                    "slate_version": SLATE_VERSION}))
+                                    "slate_version": SLATE_VERSION, "storage": serve_storage()}))
     warn_exposed(host, port)
     if skipped:
         print(f"Port {skipped[0]} is taken; using {port}.")
@@ -6948,13 +6993,24 @@ def serve_ensure(a: argparse.Namespace) -> int:
                     live = live_server(rec)
                     if live:
                         break
-        if live:
+        have = served_storage(live) if live else None
+        if live and have == serve_storage():
             print(f"Slate board page (live): {live['url']}   (already running, pid {live['pid']})")
             return open_url(a, live["url"])
-        why = (f"process {rec.get('pid')} isn't running" if not (is_int(rec.get("pid")) and pid_alive(rec["pid"]))
-               else f"process {rec.get('pid')} doesn't answer as this board's server")
-        remove_serve_file()
-        print(f"Removed a stale kanban/.slate-serve.json ({why}).")
+        if live:  # it serves the board from where it was when it started (before jira connect / disconnect)
+            if is_int(live.get("port")):
+                host, a.port = (live["host"] if isinstance(live.get("host"), str) and live["host"] else host,
+                                live["port"])
+            print(f"The board server at {live['url']} (pid {live['pid']}) shows the board from "
+                  f"{storage_words(have)}, but the board is now in {storage_words(serve_storage())}: "
+                  f"restarting it on port {a.port}.")
+            stop_server(live["pid"], live["url"])
+            remove_serve_file()
+        else:
+            why = (f"process {rec.get('pid')} isn't running" if not (is_int(rec.get("pid")) and pid_alive(rec["pid"]))
+                   else f"process {rec.get('pid')} doesn't answer as this board's server")
+            remove_serve_file()
+            print(f"Removed a stale kanban/.slate-serve.json ({why}).")
     warn_exposed(host, a.port)
     foreign: List[int] = []
     tried: Set[int] = set()
@@ -6976,6 +7032,14 @@ def serve_ensure(a: argparse.Namespace) -> int:
                 if kind == "busy" and speaks_http(host, p):
                     kind = "http"
             if kind == "slate" and same_board(info):
+                have = info.get("storage") if isinstance(info.get("storage"), str) else None
+                if have != serve_storage() and is_int(info.get("pid")) and pid_alive(info["pid"]):
+                    print(f"The board server at {url_for(host, p)} (pid {info['pid']}) shows the board from "
+                          f"{storage_words(have)}, but the board is now in {storage_words(serve_storage())}: "
+                          f"restarting it on port {p}.")
+                    stop_server(info["pid"], url_for(host, p))
+                    chosen = p
+                    break
                 print(f"Slate board page (live): {url_for(host, p)}   (already running, pid {info.get('pid', '?')})")
                 return open_url(a, url_for(host, p))
             if kind == "none":
@@ -7052,8 +7116,48 @@ def serve_status(a: argparse.Namespace) -> int:
     return 0
 
 
-def serve_stop(a: argparse.Namespace) -> int:
+def stop_server(pid: int, url: str) -> None:
+    """Stop the board server pid (checked by the caller: it answers at url for this board) and wait until it
+    no longer answers there."""
     import signal
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError as e:
+        raise Refused(f"serve: can't stop process {pid} ({e.strerror or e})",
+                      fix=[ASK + f"can you stop process {pid} (the board server at {url})?"])
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline and probe(url, timeout=0.3)[0] == "slate":
+        time.sleep(0.1)
+
+
+def restart_board_page() -> None:
+    """jira connect / disconnect moved the board: a board server running for this board still serves it from
+    the old place, so restart it on its port; the page then shows the board from its new place. Never fails the
+    command that moved the board: a restart that doesn't work says how to do it by hand."""
+    rec = live_server(read_record(SERVE_FILE))
+    if not rec or served_storage(rec) == serve_storage():
+        return
+    import contextlib
+    import io
+    port = rec["port"] if is_int(rec.get("port")) else (slate_md_port() or SERVE_PORT)
+    host = rec["host"] if isinstance(rec.get("host"), str) and rec["host"] else "127.0.0.1"
+    a = argparse.Namespace(host=host, port=port, strict_port=False, idle_exit=SERVE_IDLE_HOURS, open=False)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            serve_ensure(a)
+    except (Refused, OSError) as e:
+        print(f"note: the board page at {rec['url']} couldn't be restarted, so it may still show the board from "
+              f"{storage_words(served_storage(rec))}: {getattr(e, 'message', e)}")
+        for ln in fix_lines([f"{CMD} serve --ensure   (restarts it for the board's new place)"]):
+            print(ln)
+        return
+    new = read_record(SERVE_FILE) or {}
+    print(f"Restarted the board page at {rec['url']} so it shows the board from {storage_words(serve_storage())}"
+          + (f" (now at {new['url']})" if new.get("url") not in (None, rec["url"]) else "")
+          + "; reload the page if it is open.")
+
+
+def serve_stop(a: argparse.Namespace) -> int:
     rec = read_record(SERVE_FILE)
     if rec is None:
         print("No board server recorded (no kanban/.slate-serve.json); nothing to stop.")
@@ -7062,14 +7166,7 @@ def serve_stop(a: argparse.Namespace) -> int:
     alive = is_int(pid) and pid_alive(pid)
     kind, info = probe(rec["url"]) if alive and isinstance(rec.get("url"), str) else ("none", None)
     if alive and kind == "slate" and same_board(info) and info.get("pid") in (pid, None):
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except OSError as e:
-            raise Refused(f"serve: can't stop process {pid} ({e.strerror or e})",
-                          fix=[ASK + f"can you stop process {pid} (the board server at {rec.get('url')})?"])
-        deadline = time.monotonic() + 5.0
-        while time.monotonic() < deadline and probe(rec["url"], timeout=0.3)[0] == "slate":
-            time.sleep(0.1)
+        stop_server(pid, rec["url"])
         remove_serve_file()
         print(f"Stopped the board server at {rec.get('url')} (pid {pid}).")
         return 0
@@ -9144,6 +9241,7 @@ def jira_store_for(a: argparse.Namespace) -> JiraStore:
 
 
 def jira_connect(a: argparse.Namespace) -> int:
+    global STORE
     settings = board_settings()
     if board_source(settings) == "jira":
         raise Refused(f"jira connect: this board already lives in Jira ({settings.get('jira project')} on "
@@ -9167,6 +9265,8 @@ def jira_connect(a: argparse.Namespace) -> int:
                 return 0
             set_slate_md_settings({"Board source": "jira", "Jira site": store.site, "Jira project": store.project})
             print(f"Joined the Slate board in Jira project {store.project}. SLATE.md now says Board source: jira.")
+            STORE = store
+            restart_board_page()
             return 0
         raise Refused(f"jira connect: project {store.project} already has a Slate board",
                       fix=[ASK + f"use the board that is already in {store.project} (your local tickets stay as they "
@@ -9252,7 +9352,6 @@ def jira_connect(a: argparse.Namespace) -> int:
         jira_add_types(store, addable)
     if missing or (col_admin and (gaps or addable)):
         jira_create_statuses(store, doc, missing)
-    global STORE
     STORE = store  # from here on every write goes to Jira
     store.default_owner = False
     store.connecting = True
@@ -9292,6 +9391,7 @@ def jira_connect(a: argparse.Namespace) -> int:
     print(f"Connected: the board now lives in Jira project {store.project} ({len(tickets_of(doc))} ticket(s)"
           + (f", {len(adopted)} draft(s) from existing issues" if adopted else "") + ").")
     print("Commit SLATE.md and the removal of kanban/tickets.json so teammates use the Jira board too.")
+    restart_board_page()
     if not_adopted is not None:
         print(f"note: the {len(others)} issue(s) already in {store.project} were not brought onto the board yet: "
               f"{not_adopted.message}")
@@ -9416,6 +9516,7 @@ def jira_adopt(a: argparse.Namespace) -> int:
 
 
 def jira_disconnect(a: argparse.Namespace) -> int:
+    global STORE
     if STORE is None:
         raise Refused("jira disconnect: this board doesn't live in Jira (SLATE.md Board source isn't jira)",
                       fix=[f"{CMD} status"])
@@ -9430,6 +9531,8 @@ def jira_disconnect(a: argparse.Namespace) -> int:
     set_slate_md_settings({"Board source": "local"})
     print("Disconnected: the board is kanban/tickets.json again and SLATE.md says Board source: local. "
           "Commit both so teammates use it.")
+    STORE = None  # the board is local from here on
+    restart_board_page()
     return 0
 
 

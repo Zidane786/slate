@@ -15,7 +15,9 @@ python3 kanban/board.py serve --ensure        # from the repo root; prints the U
 
 Then open the URL it prints (http://localhost:8088 unless that port was taken). Slate's
 commands run this for you unless `SLATE.md` says `Board server: off`; `--ensure` reuses a
-server that is already running for this board, so there is never a second one.
+server that is already running for this board, so there is never a second one. A server that
+shows the board from where it used to be (started before `jira connect` / `jira disconnect`) is
+restarted on the same port; connect and disconnect do that themselves.
 
 **Live mode** (served by `board.py serve`). The header says "Live: changes save to the board".
 Every click is a real board change made through the same code as the commands, with the same
@@ -34,8 +36,9 @@ marked "local only" with a count in the header, and **Copy as board.py commands*
 into `check-item` / `usertest` / `set` commands to run. Local marks clear once the file holds
 them.
 
-`serve` flags: `--port N` (default 8088, or `Board port:` in `SLATE.md`; a taken port moves to
-the next free one unless `--strict-port`), `--host` (default 127.0.0.1; anything else warns,
+`serve` flags: `--port N` (default 8088, or `Board port:` in `SLATE.md`; a port something
+listens on moves to the next free one unless `--strict-port`; a server that just stopped leaves
+the port free), `--host` (default 127.0.0.1; anything else warns,
 because the page can change tickets), `--open` (open a browser), `--ensure`, `--status`,
 `--stop`, `--idle-exit HOURS` (default 8). While running it writes `kanban/.slate-serve.json`
 (and logs background runs to `kanban/.slate-serve.log`); keep both out of git. Writes need a
@@ -629,6 +632,9 @@ Do this in Jira, once per team, before `jira connect`:
    login, the project and its kind, issue types, permissions, the columns and who may add them.
 
 After `jira connect`:
+
+- A board page that was open keeps its address: connect (and disconnect) restart its server, so
+  reload the page and it shows the board from its new place.
 
 - **Company-managed:** the new statuses show on the Jira board under "Unmapped statuses" until a
   board admin drags each into a column (Board settings → Columns). Slate's commands and board page

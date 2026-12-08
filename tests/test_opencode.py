@@ -130,6 +130,17 @@ def test_shell_reads_and_board_commands_are_allowed() -> None:
         assert out == {"action": "allow"}, command
 
 
+def test_shell_restarting_the_board_page_and_reading_it_over_http_is_allowed() -> None:
+    url = "http://127.0.0.1:8059/tickets.json"
+    for command in (f"python3 kanban/board.py serve --stop && python3 kanban/board.py serve --ensure && "
+                    f"curl -s -o /dev/null -w '%{{http_code}}' {url}",
+                    f"wget -q -O /tmp/board.json {url}"):
+        out = decision(run_guard(pre_shell(command)))
+        assert out == {"action": "allow"}, command
+    out = decision(run_guard(pre_shell(f"curl -s -o kanban/tickets.json {url}")))
+    assert out["action"] == "deny" and out["reason"].startswith(MESSAGE)
+
+
 def test_unlock_request_asks_and_names_the_reason() -> None:
     out = decision(run_guard(pre_shell('python3 kanban/board.py unlock --reason "fix it" --minutes 7')))
     assert out["action"] == "ask"

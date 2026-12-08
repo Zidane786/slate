@@ -109,6 +109,9 @@ Open the printed URL in a browser. Check and report:
       in History without reloading ("Board updated").
 
 Then stop it: `PY kanban/board.py serve --stop` (the runtime file `kanban/.slate-serve.json` must be gone).
+Straight away (within a minute, with the page still trying to reload), `PY kanban/board.py serve --ensure
+--port 8088` again → it starts on **8088**, not 8089 (connections closed a moment ago don't make the
+port look taken). Stop it again.
 
 **Cancelling:** add a second ticket that depends on SCR-001, then
 `PY kanban/board.py cancel SCR-001 --reason "not needed"` → the second ticket isn't blocked any more
@@ -304,10 +307,12 @@ scopes"). Never paste the token into an agent chat. In the scratch project (afte
 - [ ] `PY kanban/board.py jira connect --site … --project <KEY> --migrate yes --dry-run` → lists
       the statuses it will create, the epics, the tickets and the links, and changes nothing in
       Jira (refresh the project to check).
-- [ ] The same without `--dry-run` → every ticket is an issue `[PFX-001] Title` with labels
+- [ ] Start the board page first (`PY kanban/board.py serve --ensure`, open it). Then the same
+      connect without `--dry-run` → every ticket is an issue `[PFX-001] Title` with labels
       `slate` and `slate-PFX-001`, a readable description (Summary, Story, Done when ☐/☑, Try it
       yourself), the right status, assignee (owner) and epic (phase). SLATE.md now says
-      `Board source: jira` and `kanban/tickets.json` is gone.
+      `Board source: jira` and `kanban/tickets.json` is gone. Connect ends "Restarted the board
+      page at <same URL>"; reload the page → it shows the Jira board on the same port.
 - [ ] `PY kanban/board.py status`, `next`, `show PFX-001` and `show <JIRA-KEY>` all work and match
       what Jira shows.
 - [ ] Back to back, with no pause: `new --draft --title A --summary a --phase <P>`, then
@@ -372,6 +377,12 @@ scopes"). Never paste the token into an agent chat. In the scratch project (afte
       with `ask the user:`.
 - [ ] `PY kanban/board.py jira disconnect --dry-run`, then without → `kanban/tickets.json` is
       back with the same tickets, and SLATE.md says `Board source: local`. The Jira issues stay.
+      With the board page running, disconnect ends "Restarted the board page"; reload it → the
+      local board, same port. `serve --ensure` afterwards says "already running".
+- [ ] Ask the agent to restart the board page and fetch it in one command:
+      `PY kanban/board.py serve --stop && PY kanban/board.py serve --ensure && curl -s -o /dev/null
+      -w '%{http_code}' http://127.0.0.1:8088/tickets.json` → it runs (200), no guard refusal.
+      `curl -s -o kanban/tickets.json http://127.0.0.1:8088/tickets.json` is still refused.
 
 Expected overall: the board in Jira behaves exactly like the local board, two people see each
 other's claims and moves at once, nothing changed in Jira is silently undone, and the token

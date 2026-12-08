@@ -121,15 +121,20 @@ Serves the `kanban/` folder **plus** a small JSON API, so clicks on the board pa
 board changes through the same code paths as the CLI (checks, gates, path rules, write lock;
 refusals come back with their fix text; history notes carry `via: "board page"`). Binds
 127.0.0.1; a per-run token is required on writes. Writes `kanban/.slate-serve.json`
-{pid, host, port, url, …} while running and logs background runs to `kanban/.slate-serve.log`.
+{pid, host, port, url, storage, …} while running (`storage`: `local` or `jira:SITE/PROJECT`, also
+in `/api/info`) and logs background runs to `kanban/.slate-serve.log`.
 Flags:
 - `--port N` (default 8088, or `Board port:` in SLATE.md); a taken port → the next free one,
   unless `--strict-port` (then it refuses, naming the port). Every message prints the real URL.
+  A port is taken only while something listens on it: connections closed a moment ago (a server
+  just stopped) don't move the page to the next port.
 - `--host HOST` (default `127.0.0.1`; anything else warns loudly — the page can change tickets).
 - `--open` open the page in a browser.
 - `--ensure` reuse a running Slate server for this board (print its URL, exit 0) or start one
   in the background; cleans up a stale runtime file. If the port answers but isn't Slate (e.g.
-  `python3 -m http.server`), it says the board is view-only there and gives the live URL.
+  `python3 -m http.server`), it says the board is view-only there and gives the live URL. A
+  running server that shows the board from its old place (started before `jira connect` /
+  `jira disconnect`, or from an older Slate that doesn't say) is restarted on the same port.
 - `--status` report only (read-only). `--stop` stop the recorded server and remove its file.
   (`--ensure`, `--status` and `--stop` exclude each other.)
 - `--idle-exit HOURS` (default 8; 0 = never) stop by itself after that long without a request.
@@ -592,6 +597,9 @@ Sub-commands:
   only points this clone's SLATE.md at it (`--join --dry-run` previews that). Stopped half-way
   (Jira refused something) → fix what it names and run the same command again: it carries on. Without Jira admin rights it says what to ask an admin.
 - `jira disconnect [--dry-run]` — bring the board back to `kanban/tickets.json` (Jira issues stay).
+  `jira connect` (also `--join`) and `jira disconnect` restart a board page server running for
+  this board on its port, so the open page shows the board from its new place (reload it);
+  `--dry-run` leaves it alone.
 - `jira statuses [--create] [--dry-run]` — compare columns with the project's statuses, issue
   types and each issue type's own workflow; `--create` adds what's missing (Jira admin; a
   project admin on team-managed): the statuses; on company-managed, the issue types (created on

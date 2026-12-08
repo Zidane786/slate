@@ -688,6 +688,115 @@ def test_the_board_page_explains_when_jira_is_down(connected: Clone, jira: FakeJ
             proc.kill()
 
 
+# ---------------------------------------------------------------- SLATE-008: the board page follows the board
+
+
+@pytest.fixture
+def page_servers() -> Any:
+    """Clones whose background board server (serve --ensure) is stopped after the test."""
+    clones: List[Clone] = []
+    yield clones
+    from test_serve import kill
+    for c in clones:
+        try:
+            rec = json.loads((c.board.dir / ".slate-serve.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(rec.get("pid"), int):
+            kill(rec["pid"])
+
+
+def page_server(c: Clone) -> Dict[str, Any]:
+    return json.loads((c.board.dir / ".slate-serve.json").read_text(encoding="utf-8"))
+
+
+def start_page(c: Clone, clones: List[Clone]) -> Dict[str, Any]:
+    from test_serve import free_port
+    clones.append(c)
+    c.ok("serve", "--ensure", "--port", str(free_port()))
+    return page_server(c)
+
+
+def page_ids(port: int) -> set:
+    from test_serve import request
+    code, doc, _ = request(port, "GET", "/tickets.json")
+    assert code == 200, doc
+    return {t["id"] for t in doc["tickets"]}
+
+
+def test_when_a_server_started_on_a_local_board_is_running_and_the_board_is_connected_to_jira_then_the_page_serves_the_jira_board(
+        priya: Clone, jira: FakeJira, page_servers: List[Clone]) -> None:
+    from test_serve import request
+    before = start_page(priya, page_servers)
+    assert before["storage"] == "local"
+    r = connect(priya)
+    assert "Restarted the board page" in r.stdout and before["url"] in r.stdout, r.stdout
+    after = page_server(priya)
+    assert after["port"] == before["port"] and after["pid"] != before["pid"]
+    assert after["storage"].startswith("jira")
+    info = request(after["port"], "GET", "/api/info")[1]
+    assert info["storage"] == after["storage"] and info["pid"] == after["pid"]
+    assert not priya.board.tickets.exists()
+    assert page_ids(after["port"]) >= {"ACME-001", "ACME-002", "ACME-003"}  # read from Jira
+
+
+def test_when_the_board_is_disconnected_from_jira_then_the_running_page_serves_the_local_board(
+        connected: Clone, jira: FakeJira, page_servers: List[Clone]) -> None:
+    from test_serve import request
+    before = start_page(connected, page_servers)
+    assert before["storage"].startswith("jira")
+    r = connected.ok("jira", "disconnect")
+    assert "Restarted the board page" in r.stdout, r.stdout
+    after = page_server(connected)
+    assert after["port"] == before["port"] and after["pid"] != before["pid"] and after["storage"] == "local"
+    assert request(after["port"], "GET", "/api/info")[1]["storage"] == "local"
+    assert page_ids(after["port"]) >= {"ACME-001", "ACME-002", "ACME-003"}  # kanban/tickets.json again
+
+
+def test_a_dry_run_connect_or_disconnect_leaves_the_running_page_alone(priya: Clone, jira: FakeJira,
+                                                                        page_servers: List[Clone]) -> None:
+    before = start_page(priya, page_servers)
+    r = priya.ok("jira", "connect", "--site", jira.url, "--project", jira.project, "--migrate", "yes", "--dry-run")
+    assert "Restarted" not in r.stdout and page_server(priya)["pid"] == before["pid"]
+
+
+def test_a_teammate_joining_the_jira_board_gets_the_page_restarted_too(connected: Clone, tmp_path: Path,
+                                                                        jira: FakeJira,
+                                                                        page_servers: List[Clone]) -> None:
+    s = Clone(tmp_path / "sam-local", jira, SAM)
+    s.board.write(seeded_doc())
+    s.ok("migrate")
+    before = start_page(s, page_servers)
+    r = s.ok("jira", "connect", "--site", jira.url, "--project", jira.project, "--join")
+    assert "Restarted the board page" in r.stdout, r.stdout
+    after = page_server(s)
+    assert after["port"] == before["port"] and after["storage"].startswith("jira")
+
+
+def test_when_serve_ensure_finds_a_server_for_the_other_storage_then_it_restarts_it_on_the_same_port(
+        connected: Clone, jira: FakeJira, page_servers: List[Clone]) -> None:
+    from test_serve import pid_alive, request, wait_for
+    before = start_page(connected, page_servers)
+    assert before["storage"].startswith("jira")
+    # another branch checked out by hand: the board is kanban/tickets.json there
+    connected.board.write(seeded_doc())
+    connected.slate_md("local")
+    r = connected.ok("serve", "--ensure", "--port", str(before["port"]))
+    assert "restart" in r.stdout.lower() and "already running" not in r.stdout, r.stdout
+    after = page_server(connected)
+    assert after["port"] == before["port"] and after["pid"] != before["pid"] and after["storage"] == "local"
+    assert wait_for(lambda: not pid_alive(before["pid"]), timeout=10)
+    assert request(after["port"], "GET", "/api/info")[1]["storage"] == "local"
+    # and back: the same check the other way round
+    connected.slate_md("jira")
+    r = connected.ok("serve", "--ensure", "--port", str(before["port"]))
+    back = page_server(connected)
+    assert back["port"] == before["port"] and back["storage"].startswith("jira") and back["pid"] != after["pid"]
+    # nothing changed since: reused, not restarted
+    r = connected.ok("serve", "--ensure", "--port", str(before["port"]))
+    assert "already running" in r.stdout and page_server(connected)["pid"] == back["pid"]
+
+
 # ---------------------------------------------------------------- more commands, every refusal
 
 
