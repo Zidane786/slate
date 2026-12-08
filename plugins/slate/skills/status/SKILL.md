@@ -7,7 +7,8 @@ allowed-tools: Bash(python3 kanban/board.py *), Bash(python kanban/board.py *), 
 # /slate:status — where are we?
 
 **Read-only.** Change no tickets: no status changes, no edits, no upgrade, no sync. (Starting
-the board server in step 0 is the only thing this skill may start.) Every command is in
+the board server in step 0 is the only thing this skill may start; adding the user to the team
+list, only when they answer the step 0 offer, is the only thing it may write.) Every command is in
 `<ROOT>/reference/commands.md`.
 
 ## Step 0: version check and board server
@@ -24,6 +25,13 @@ the board server in step 0 is the only thing this skill may start.) Every comman
 5. **Board server.** Unless `SLATE.md` says `Board server: off`:
    `python3 kanban/board.py serve --ensure --port <Board port, default 8088>` → keep the URL for
    the report (show it once per conversation). If `serve` isn't in `--help` (an older board), skip it.
+6. **On the team list?** Once per conversation, when `python3 kanban/board.py members` lists
+   anyone: `python3 kanban/board.py members --me --json`. `"me": null` → after the report, offer
+   once per conversation: "You're <name> (<email>). Add you to the team list? What's your role?"
+   (name and email from that JSON). This is the one write `/slate:status` may make, and only on
+   the user's answer: `python3 kanban/board.py add-member me --role "<role>"`; refused for
+   "Administer projects" → show the exact `add-member` line it prints for a project admin. Never
+   block the report on it, and don't ask again in this conversation.
 
 ## Gather
 

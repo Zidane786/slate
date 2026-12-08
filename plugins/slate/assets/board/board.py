@@ -1864,9 +1864,12 @@ def cmd_next(a: argparse.Namespace) -> int:
     waiting = by_rank(t for t in live if role(t.get("status")) == "user_testing")
     merging = by_rank(t for t in live if role(t.get("status")) == "merge_ready")
     ready = [t for t in ready_sorted(doc) if not claimed_elsewhere(t, me)]
-    if getattr(a, "mine", False):  # mine = owned by me, or by nobody
-        mine = claim_person(me) if STORE is not None else me_name()
-        ready = [t for t in ready if not t.get("owner") or str(t["owner"]).lower() == str(mine).lower()]
+    if getattr(a, "mine", False):  # mine = owned by me (my name, or my team-list name), or by nobody
+        mine = {str(claim_person(me) if STORE is not None else me_name(doc)).lower()}
+        member = me_member(doc) if not a.as_ and members_of(doc) else None
+        if member:
+            mine.add(member["name"].lower())
+        ready = [t for t in ready if not t.get("owner") or str(t["owner"]).lower() in mine]
     if a.json:
         out: Dict[str, Any] = {"open": [brief(t) for t in open_], "user_testing": [brief(t) for t in waiting],
                                "merge_ready": [brief(t) for t in merging],
@@ -7257,15 +7260,81 @@ def git_user_name() -> Optional[str]:
     return git(["config", "user.name"], HERE) or None
 
 
-def me_name() -> str:
-    """Who 'me' is: the signed-in Jira user (Board source: jira), else git's user.name, else host-user."""
+def git_user_email() -> Optional[str]:
+    return git(["config", "user.email"], HERE) or None
+
+
+def jira_identity(store: "JiraStore") -> Dict[str, Any]:
+    """The signed-in Jira user: display name, and their emails (the login email first, then the account's email
+    when Jira shows it). Never the token."""
+    me = store.me()
+    cred = creds_for(store.site)
+    login = cred[0].strip() if cred and cred[0] else None
+    emails = list(dict.fromkeys(e.strip() for e in (login, me.get("emailAddress")) if isinstance(e, str) and e.strip()))
+    return {"name": me["displayName"], "email": emails[0] if emails else None, "emails": emails}
+
+
+def me_identity() -> Dict[str, Any]:
+    """Who is running this: {name, email, emails}. A Jira board: the signed-in Jira user (jira_identity); a local
+    board: git's user.name and user.email (else the computer's user name, and no email)."""
+    if STORE is not None:
+        return jira_identity(STORE)
+    email = git_user_email()
+    name = git_user_name() or os.environ.get("USER") or os.environ.get("USERNAME") or "me"
+    return {"name": name, "email": email, "emails": [email] if email else []}
+
+
+def me_member(doc: Dict[str, Any], ident: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """The team member who is the person running this: by email first (any of theirs), then by name."""
+    ident = ident or me_identity()
+    emails = {e.lower() for e in ident.get("emails") or []}
+    for m in members_of(doc):
+        if isinstance(m.get("email"), str) and m["email"].strip().lower() in emails:
+            return m
+    return member_named(doc, ident["name"]) if ident.get("name") else None
+
+
+def me_name(doc: Optional[Dict[str, Any]] = None) -> str:
+    """Who 'me' is as an owner: on a Jira board the signed-in Jira user's name (their account); on a local board the
+    team member matched to git's user.email / user.name (me_member), else git's user.name, else host-user."""
     if STORE is not None:
         return STORE.me()["displayName"]
-    return git_user_name() or (os.environ.get("USER") or os.environ.get("USERNAME") or "me")
+    m = me_member(doc) if doc is not None and members_of(doc) else None
+    return m["name"] if m else me_identity()["name"]
+
+
+def add_me_line() -> str:
+    return f"{CMD} add-member me --role \"<your role>\""
+
+
+def admin_member_line(name: str, roles: List[str], email: Optional[str], placeholder: str = "<role>") -> str:
+    """The exact add-member line a project admin runs for someone who can't change the team list themselves."""
+    role_args = " ".join(f"--role \"{r}\"" for r in roles) or f"--role \"{placeholder}\""
+    return f"{CMD} add-member \"{name}\" {role_args}" + (f" --email {email}" if email else "")
+
+
+def members_me(doc: Dict[str, Any], a: argparse.Namespace) -> int:
+    """`members --me`: read-only, is the person running this on the team list? Exit 0 either way."""
+    ident = me_identity()
+    m = me_member(doc, ident)
+    if a.json:
+        print(json.dumps({"me": m, "name": ident["name"], "email": ident.get("email")}, indent=2, ensure_ascii=False))
+        return 0
+    if m:
+        roles = ", ".join(m.get("roles") or []) or "no role"
+        print(f"You are on the team list as {m['name']}" + (f" <{m['email']}>" if m.get("email") else "")
+              + f" · {roles}")
+        return 0
+    who = ident["name"] + (f", {ident['email']}" if ident.get("email") else "")
+    print(f"You ({who}) are not on the team list.")
+    print(f"  add yourself: {add_me_line()}")
+    return 0
 
 
 def cmd_members(a: argparse.Namespace) -> int:
     doc = read_board()
+    if a.me:
+        return members_me(doc, a)
     ms = members_of(doc)
     if a.role:
         want = a.role.strip().lower()
@@ -7295,21 +7364,77 @@ def member_entry(name: str, roles: List[str], email: Optional[str]) -> Dict[str,
     return e
 
 
+def jira_member_check(name: str, email: Optional[str], retry: str) -> Dict[str, Any]:
+    """A Jira board's team member must be one Jira user who can be assigned issues in the project: the one their
+    email finds (else their name). Refuses, saying who matched, before anything is saved."""
+    assert STORE is not None
+    pick, found = STORE.users_matching(name, email)
+    if len(pick) == 1:
+        return pick[0]
+    what = email or name
+    names = ", ".join(sorted(u.get("displayName", "?") for u in found)) or "nobody"
+    how = "more than one" if pick else "no"
+    fix = [ASK + f"which Jira account is {name}? Give the email they sign in to Jira with: {retry}"]
+    if not found:
+        fix.append(ASK + f"or is {name} not in {STORE.project} yet? Ask a Jira admin to give them access to "
+                         f"{STORE.project} (the 'Assignable user' permission), then run the line above again")
+    raise Refused(f"meta members: {how} Jira user who can be assigned issues in {STORE.project} matches "
+                  f"'{what}' (found: {names}); nothing was saved", fix=fix)
+
+
+def commit_members(doc: Dict[str, Any], admin_line: str) -> None:
+    """Save a team-list change; on a Jira board without 'Administer projects', name the line a project admin runs."""
+    try:
+        commit(doc)
+    except Refused as e:
+        if STORE is None or "Administer projects" not in e.message:
+            raise
+        raise Refused(e.message + "; nothing was saved",
+                      fix=[ASK + f"ask an admin of {STORE.project} to run this line for you (or to give you "
+                                 f"Administer projects): {admin_line}"])
+
+
 def cmd_add_member(a: argparse.Namespace) -> int:
     doc = load_for_write()
     name = a.name.strip()
     if not name:
         raise UsageError("add-member: give the person's name", fix=[f"{CMD} add-member \"Priya Shah\" --role developer"])
+    roles = list(dict.fromkeys(r.strip() for r in (a.role or []) if r.strip()))
+    email = (a.email or "").strip() or None
+    if name.lower() == "me":
+        if a.email is not None:
+            raise UsageError("add-member me: your email comes from " + ("your Jira login" if STORE is not None else
+                                                                        "git (user.email)") + "; leave out --email",
+                             fix=[f"{CMD} add-member me --role ROLE"]
+                             + ([] if STORE is not None else ["git config user.email YOU@EXAMPLE.COM   (then run "
+                                                              f"{CMD} add-member me --role ROLE)"]))
+        if STORE is None and not git_user_name():
+            raise Refused("meta members: add-member me takes your name from git, and git has no user.name here",
+                          fix=["git config user.name \"Your Name\"   (then run the same command again)",
+                               f"{CMD} add-member \"Your Name\" --role ROLE   (or give your name yourself)"])
+        ident = me_identity()
+        found = me_member(doc, ident)
+        name, email = ident["name"], ident.get("email")
+        if found:
+            raise Refused(f"meta members: you are already on the team as {found['name']}",
+                          fix=[f"{CMD} edit-member {shlex.quote(found['name'])} --role ROLE   (to change your roles)"])
     if member_named(doc, name):
         raise Refused(f"meta members: {name} is already on the team",
                       fix=[f"{CMD} edit-member {shlex.quote(name)} --role ROLE   (to change their roles)"])
-    roles = list(dict.fromkeys(r.strip() for r in (a.role or []) if r.strip()))
+    matched = ""
+    if STORE is not None and a.name.strip().lower() != "me":
+        role_args = " ".join(f"--role {shlex.quote(r)}" for r in roles) or "--role ROLE"
+        user = jira_member_check(name, email, f"{CMD} add-member {shlex.quote(name)} {role_args} "
+                                              "--email NAME@EXAMPLE.COM")
+        if (user.get("displayName") or name).lower() != name.lower():
+            matched = f" (Jira user {user.get('displayName')})"
     meta = meta_of(doc)
     ms = meta.get("members") if isinstance(meta.get("members"), list) else []
-    ms.append(member_entry(name, roles, a.email))
+    ms.append(member_entry(name, roles, email))
     ordered_set(meta, "members", ms, META_ORDER)
-    commit(doc)
-    print(f"Added {name} to the team" + (f" ({', '.join(roles)})" if roles else "") + ".")
+    commit_members(doc, admin_member_line(name, roles, email))
+    print(f"Added {name}" + (f" <{email}>" if email else "") + matched + " to the team"
+          + (f" ({', '.join(roles)})" if roles else "") + ".")
     return 0
 
 
@@ -7325,6 +7450,9 @@ def cmd_edit_member(a: argparse.Namespace) -> int:
         m["roles"] = list(dict.fromkeys(list(m.get("roles") or []) + [r.strip() for r in a.add_role if r.strip()]))
     if a.email is not None:
         if a.email.strip():
+            if STORE is not None:
+                jira_member_check(m["name"], a.email.strip(),
+                                  f"{CMD} edit-member {shlex.quote(m['name'])} --email NAME@EXAMPLE.COM")
             m["email"] = a.email.strip()
         else:
             m.pop("email", None)
@@ -7366,7 +7494,7 @@ def resolve_owner(doc: Dict[str, Any], who: str, tid: str, not_member: bool = Fa
     """--to / --owner NAME: `me`, a team member (meta.members), or (on a Jira board) a Jira user."""
     who = who.strip()
     if who.lower() == "me":
-        return me_name()
+        return me_name(doc)
     m = member_named(doc, who)
     if m is None and members_of(doc) and not not_member:
         raise Refused(f"{tid} owner: {who} is not on the team (meta.members)",
@@ -8317,6 +8445,19 @@ class JiraStore:
             return None
         return self.prio_over.get(p) or JIRA_PRIORITIES.get(p)
 
+    def users_matching(self, name: str, email: Optional[str] = None) -> Tuple[List[Dict[str, Any]],
+                                                                             List[Dict[str, Any]]]:
+        """(pick, found): the users who can be assigned in this project that an email (else a name) finds, and of
+        those the exact matches (same display name or email), or all of them when none is exact."""
+        query = (email or name).strip()
+        found = as_list(self.client().call("GET", "/rest/api/3/user/assignable/search",
+                                           query={"project": self.project, "query": query, "maxResults": 10}))
+        found = [u for u in found if isinstance(u, dict) and u.get("accountId")]
+        key = name.strip().lower()
+        exact = [u for u in found if (u.get("displayName") or "").lower() == key
+                 or (u.get("emailAddress") or "").lower() == query.lower()]
+        return (exact if exact else found), found
+
     def account_for(self, name: str, member: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """A Jira user who can be assigned in this project, by email (from meta.members) or name."""
         key = name.strip().lower()
@@ -8324,13 +8465,7 @@ class JiraStore:
             return self.accounts[key]
         if key == "me" or key == self.me()["displayName"].lower():
             return self.me()
-        query = (member or {}).get("email") or name
-        found = as_list(self.client().call("GET", "/rest/api/3/user/assignable/search",
-                                           query={"project": self.project, "query": query, "maxResults": 10}))
-        found = [u for u in found if isinstance(u, dict) and u.get("accountId")]
-        exact = [u for u in found if (u.get("displayName") or "").lower() == key
-                 or (u.get("emailAddress") or "").lower() == str(query).lower()]
-        pick = exact if exact else found
+        pick, found = self.users_matching(name, (member or {}).get("email"))
         if len(pick) != 1:
             names = ", ".join(sorted(u.get("displayName", "?") for u in found)) or "nobody"
             raise Refused(f"owner: no single Jira user in {self.project} matches '{name}' (found: {names})",
@@ -8713,12 +8848,12 @@ class JiraStore:
             fields["parent"] = {"key": epic}
         return fields
 
-    def wanted_assignee(self, t: Dict[str, Any]) -> Optional[str]:
-        """The account to assign: whoever holds the claim, else the owner."""
+    def wanted_assignee(self, doc: Dict[str, Any], t: Dict[str, Any]) -> Optional[str]:
+        """The account to assign: whoever holds the claim, else the owner (a team member: by their email)."""
         who = assignee_name(t)
         if not who:
             return None
-        return self.account_for(who)["accountId"]
+        return self.account_for(who, member_named(doc, who))["accountId"]
 
     def create_issue(self, doc: Dict[str, Any], t: Dict[str, Any]) -> None:
         if not t.get("owner") and self.default_owner:  # a new Jira ticket is owned by whoever creates it
@@ -8726,7 +8861,7 @@ class JiraStore:
         fields = self.fields_for(doc, t)
         fields["project"] = {"key": self.project}
         fields["issuetype"] = {"name": self.type_for(doc, t)}
-        acc = self.wanted_assignee(t)
+        acc = self.wanted_assignee(doc, t)
         if acc:
             fields["assignee"] = {"accountId": acc}
         r = self.client().call("POST", "/rest/api/3/issue", {"fields": fields})
@@ -8761,7 +8896,7 @@ class JiraStore:
             self.client().call("PUT", f"/rest/api/3/issue/{key}", {"fields": diff})
         acc = info["last"].get("assignee")
         if old is None or assignee_name(t) != assignee_name(old):
-            acc = self.wanted_assignee(t)
+            acc = self.wanted_assignee(doc, t)
             if acc != info["last"].get("assignee") or old is None:
                 self.client().call("PUT", f"/rest/api/3/issue/{key}/assignee", {"accountId": acc})
         self.finish_issue(doc, t, old, key, fields, acc)
@@ -9754,17 +9889,17 @@ def jira_check(a: argparse.Namespace) -> int:
                                               "--join --dry-run   (then without --dry-run)"])
         return finish()
     good(f"The Slate board is in {store.project}, and this clone uses it (Board source: jira)")
-    members = [m for m in as_list(meta_of(doc or {}).get("members")) if isinstance(m, dict)]
-    email = (me.get("emailAddress") or cred[0] or "").lower()
-    mine = [m for m in members if (m.get("email") or "").lower() == email
-            or (m.get("name") or "").lower() == me["displayName"].lower()]
+    ident = jira_identity(store)
+    mine = me_member(doc or {}, ident)  # by email (login, or the account's), then by Jira name
     if mine:
-        good(f"You are on the team list as {mine[0].get('name')}")
-    else:  # optional: it only lets planning suggest you as an owner by role
-        who = shlex.quote(me["displayName"])
+        good(f"You are on the team list as {mine.get('name')}")
+    elif proj_admin:  # optional: it only lets planning suggest you as an owner by role
         note(f"not on the team list (optional; it lets planning suggest you as an owner by your role): "
-             f"{CMD} add-member {who} --role \"<your role>\" --email {email or 'YOU@EXAMPLE.COM'}"
-             + ("" if proj_admin else " (run by an admin of the project)"))
+             f"{add_me_line()}")
+    else:
+        note(f"not on the team list (optional; it lets planning suggest you as an owner by your role); "
+             f"changing the team list needs 'Administer projects', so an admin of {store.project} runs: "
+             + admin_member_line(me["displayName"], [], ident.get("email") or "YOU@EXAMPLE.COM", "<your role>"))
     if not proj_admin:
         note(f"changing the board's settings (team list, phases, columns) needs 'Administer projects' in "
              f"{store.project}; tickets don't")
@@ -10161,11 +10296,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("members", help="the team: names, roles and how many open tickets each owns")
     s.add_argument("--role", help="only people with this role")
+    s.add_argument("--me", action="store_true", help="only: am I on the team list? (matched by email, then name)")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_members)
 
-    s = sub.add_parser("add-member", help="add a person to the team (meta.members)")
-    s.add_argument("name")
+    s = sub.add_parser("add-member", help="add a person to the team (meta.members); `me` adds you")
+    s.add_argument("name", help="their name, or me (your Jira name and login email, or git's user.name/email)")
     s.add_argument("--role", action="append", help="a role they have (repeat for more)")
     s.add_argument("--email", help="their email (finds their Jira account on a Jira board)")
     s.set_defaults(func=cmd_add_member)

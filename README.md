@@ -298,11 +298,13 @@ Jira the first time").
 
 **Then each person, once per machine:** get access to the Jira project, `git pull` (SLATE.md now
 says `Board source: jira`), make an API token, and run `python3 kanban/board.py jira login` in your
-own terminal, then `jira check`. A project admin adds you with `add-member`. Or just run
+own terminal, then `jira check`, then `add-member me --role "<your role>"` (your Jira name and
+login email; without "Administer projects" it prints the line a project admin runs). Or just run
 `/slate:init` in your clone: it walks you through all of it. After that it's the usual `/slate:work`:
 no merge driver and no `/slate:sync`. When a token expires, run `jira login` again.
 
-The board also knows who is on the team (`add-member "Priya" --role "game developer"`), so
+The board also knows who is on the team (`add-member "Priya" --role "game developer"`, or
+`add-member me` for yourself; on a Jira board each email must find exactly one Jira user), so
 `/slate:plan` can suggest who owns each ticket, and `assign ACME-014 --to Priya` sets the owner
 (on a Jira board, the issue's assignee). `next --mine` shows only your tickets. On a Jira board a
 bug ticket is a Jira Bug (`jira check` says how to add the Bug type if the project has none, and

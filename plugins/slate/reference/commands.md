@@ -51,7 +51,8 @@ ticket. Tickets claimed by someone else are shown as "on: <name>" and never offe
 a finished state (flag `terminal`: done, cancelled and states like them) never are either.
 Flags: `--brief` (one line, used by the session hook), `--json`, `--against PLUGIN_ROOT`,
 `--as NAME` (who you are for claims; default the git branch; on a Jira board "Your Name (branch)"),
-`--mine` (only tickets owned by you or by nobody).
+`--mine` (only tickets owned by you or by nobody; "you" is your name and the team member matched
+to you by email, then name: see "Who `me` is").
 Use it when: picking or resuming work, or starting a session. On a shared (Jira) board, `--mine`.
 
 #### `list`
@@ -312,20 +313,42 @@ The team lives in the board (`meta.members`: name, roles, email). A ticket's `ow
 person who should build it; the claim (`claimed_by`) is who is building it right now. Members
 are optional: with none, `--to`/`--owner` take any name.
 
+**Who `me` is.** The person running the command: on a Jira board the signed-in Jira user (their
+Jira name, their login email — the stored sign-in's email or `SLATE_JIRA_EMAIL` — and the
+account's email when Jira shows it); on a local board git's `user.name` and `user.email`. They are
+matched to a team member by **email first, then name**, so a member listed under another name
+with the same email is still you. Used by `assign --to me`, `new --owner me`, `next --mine`,
+`members --me` and `jira check`. On a Jira board `me` as an owner is always your own Jira account.
+
+On a Jira board, changing the team list needs **Administer projects** in the project (tickets
+don't). Without it, `add-member` refuses and prints the exact line a project admin runs:
+`add-member "<Jira name>" --role "<role>" --email <email>`.
+
 #### `members`
 Who is on the team, their roles, and how many open tickets each owns.
-Flags: `--role ROLE` (only people with it), `--json`.
+Flags: `--role ROLE` (only people with it), `--json`, `--me` (read-only: are you on the team list?
+Prints the member that is you, or says you aren't and prints `add-member me --role "<your role>"`;
+exit 0 either way. With `--json`: `{"me": {member} or null, "name": …, "email": …}`).
 Use it when: planning asks "who should do this?": `members --role "game developer"` gives the
-names to offer the user as owners.
+names to offer the user as owners. `members --me --json`: `/slate:work` and `/slate:status` asking
+whether to offer "add you to the team list".
 
 #### `add-member`
-Add a person. Flags: `NAME`, repeatable `--role ROLE`, `--email EMAIL` (on a Jira board the email
-finds their Jira account). Refuses a name already on the team (fix: `edit-member`).
-Use it when: the user names someone new, or `/slate:init` / `/slate:upgrade` asks who is on the team.
+Add a person. Flags: `NAME` (or `me`), repeatable `--role ROLE`, `--email EMAIL`.
+`add-member me --role ROLE` adds the person running it: on a Jira board their Jira name and login
+email (the token is never shown), on a local board git's `user.name` and `user.email` (no git
+email → added without one); it refuses `--email`, and refuses when you are already on the list
+(same email, or same name; fix: `edit-member`). On a Jira board `add-member NAME` checks that the
+email (or, without one, the name) finds **exactly one** Jira user who can be assigned issues in
+the project; otherwise it refuses with `ask the user:` naming who matched, and nothing is saved.
+A local board makes no Jira call. Refuses a name already on the team (fix: `edit-member`).
+Use it when: the user names someone new, `/slate:init` / `/slate:upgrade` asks who is on the
+team, or the user answers "add you to the team list?" (`add-member me`).
 
 #### `edit-member`
 Change a person. Flags: `NAME`, repeatable `--role ROLE` (replaces), `--add-role ROLE`,
-`--email EMAIL` (`""` removes it), `--rename NEW` (tickets they own follow).
+`--email EMAIL` (`""` removes it; on a Jira board it must find exactly one assignable Jira user,
+as for `add-member`), `--rename NEW` (tickets they own follow).
 Use it when: someone's roles, email or name change.
 
 #### `remove-member`
@@ -336,8 +359,10 @@ Use it when: someone leaves the team.
 #### `assign`
 Set or clear a ticket's owner (a history line records it).
 Flags: `ID[,ID…]`, `--to NAME|me` or `--nobody`, `--not-member` (someone not on the team, only
-after the user agreed). `me` is your Jira name on a Jira board, else git's `user.name`. On a Jira
-board the owner is the issue's assignee and must be a Jira user who can be assigned there.
+after the user agreed). `me` is your Jira account on a Jira board; on a local board the team member
+whose email (then name) matches git's `user.email` / `user.name`, else git's `user.name`. On a Jira
+board the owner is the issue's assignee and must be a Jira user who can be assigned there (a team
+member is found by their email).
 `edit ID owner=…` refuses and points here.
 Use it when: the user says who owns a ticket, or planning settled an owner.
 
@@ -537,8 +562,9 @@ it, read-only, before anything changes. After connecting a company-managed proje
 maps the new statuses to columns on Jira's own board. Full checklist: the board README,
 "Setting up Jira the first time"; `/slate:init` step 4c asks it. Then **each person, once per
 machine**: Jira access to the project, `git pull`, their own API token, `jira login` in their own
-terminal, `jira check`, and a project admin adds them with `add-member` (board README, "Each
-person, once"). `/slate:init` in a clone whose SLATE.md says `Board source: jira` walks a
+terminal, `jira check`, and `add-member me --role ROLE` (their Jira name and login email; a
+project admin runs the `add-member` line it prints when they lack Administer projects) (board
+README, "Each person, once"). `/slate:init` in a clone whose SLATE.md says `Board source: jira` walks a
 teammate through it, and the session line points there when they aren't signed in. A missing or
 expired login is the `jira-login-missing` doctor problem: ask the user to run `jira login` again.
 Changing the board's settings (team list, phases, columns, rules) needs "Administer projects" in
@@ -583,7 +609,10 @@ Sub-commands:
   `todo` with `fix:` / `ask the user:` lines, `note`): signed in, the project and whether it is
   team- or company-managed, issue types, permissions (Browse, Create, Edit, Transition, Assign,
   Comment, Schedule), assignable, the columns (and who may add them), whether a Slate board is
-  in the project and this clone uses it, and whether you're on the team list. Exit 0 ready, 1
+  in the project and this clone uses it, and whether you're on the team list (matched by your
+login or account email first, then your Jira name; not on it → a `note` with `add-member me
+--role "<your role>"`, or without Administer projects the exact `add-member "<Jira name>" --role
+"<your role>" --email <email>` line for a project admin). Exit 0 ready, 1
   something to sort out. A missing Bug type (or any type `Jira issue types:` names) is a `todo`
   with the steps for the project's kind: team-managed has no API for it, so the clicks (Project
   settings > Issue types > Add issue type > Bug, then `jira statuses --create`); company-managed,

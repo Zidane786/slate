@@ -124,6 +124,13 @@ after Done. Undo: `PY kanban/board.py uncancel SCR-001 --handoff "needed after a
 "owner: Sam", its details say "Owner: Sam" (another ticket: "Owner: Nobody yet"), and Owner → Sam in
 the filter row leaves only Sam's tickets; Owner → Nobody leaves only unowned ones.
 
+**Adding yourself:** `PY kanban/board.py members --me` → "You (<git user.name>, <git user.email>)
+are not on the team list" and the line `add-member me --role "<your role>"` (exit 0). Run
+`PY kanban/board.py add-member me --role developer` → `members` lists you with git's name and
+email; running it again is refused with an `edit-member` fix. `PY kanban/board.py edit-member
+"<your name>" --rename "Me Too"`, then `assign SCR-002 --to me` → its owner is "Me Too" (matched
+by your git email), and `next --mine` still offers your tickets.
+
 **View-only mode:** `PY -m http.server 8090` inside `kanban/`, open it, confirm the header says
 **"View only"**, drag a card, and check the **"Copy as board.py commands"** button produces a
 `set …` command. Stop the server.
@@ -183,6 +190,11 @@ In the session, try and report what happens:
       → unlocked for **one** edit. Ask Claude for one direct edit (allowed), then a second (blocked).
 - [ ] `/slate:work SCR-001` → Claude works on only that ticket and stops at user testing, asking you
       to try it.
+- [ ] In a fresh repo, `/slate:init` asks who is on the team (name, role, email) even for a local
+      board, and offers to add you from git's name and email (`add-member me`). With a team list
+      that doesn't include you (`remove-member "<you>"`), `/slate:work` and `/slate:status` offer
+      once: "You're <name> (<email>). Add you to the team list? What's your role?"; answering adds
+      you, skipping goes on with the work.
 
 **tmux / SSH:** repeat the unlock card and the typed code inside tmux, and over SSH if you can. The
 card appears in the same pane; the code prompt works in any interactive pane. Over SSH, open the
@@ -366,8 +378,20 @@ scopes"). Never paste the token into an agent chat. In the scratch project (afte
 - [ ] Second account, its own clone after `git pull`, never signed in: a new agent session shows
       "this board lives in Jira (<KEY>) and you're not signed in yet; run /slate:init". `/slate:init`
       there doesn't re-create the board: it asks for `jira login` in your own terminal, runs
-      `jira check`, and offers `add-member`. Without "Administer projects", `add-member` is refused
-      with who to ask; the project admin runs it instead.
+      `jira check`, and asks only "What's your role on the team? (or skip)", then runs `add-member
+      me --role "<role>"` (no typing of name or email). Without "Administer projects", `add-member`
+      is refused and prints the exact `add-member "<Jira name>" --role "<role>" --email <login
+      email>` line; the project admin runs that line instead.
+- [ ] Team list checks against Jira: `add-member "Nobody Real" --email nobody@example.com` → refused
+      with `ask the user:` and "found: nobody"; `members` is unchanged. `add-member "<part of two
+      people's names>"` → refused naming both. `add-member "<nickname>" --email <a teammate's Jira
+      email>` → added (it says which Jira user it matched); `assign PFX-002 --to "<nickname>"` makes
+      that teammate the Jira assignee. `edit-member "<nickname>" --email typo@example.com` →
+      refused, email unchanged.
+- [ ] `PY kanban/board.py members --me` → says whether you're on the list (matched by your login
+      email even when listed under another name) and, if not, prints `add-member me --role "<your
+      role>"`. `add-member me --role tester` → you, with your Jira name and login email; `jira check`
+      then says "You are on the team list as …". Your token appears in no output.
 - [ ] As a project admin who isn't a Jira admin, on a company-managed project, put `Jira statuses: review=In Progress, …`
       lines in SLATE.md for the missing columns. `jira connect --dry-run` then says "create 0".
 - [ ] In a second scratch project, run `/slate:init` and pick **both**: it asks which board is the main

@@ -6,7 +6,8 @@ in charge: the agent (Claude Code, GitHub Copilot CLI or OpenCode V2) builds one
 in **Waiting for merge**, and stops; it moves to Done only after you say the PR is merged.
 The board lives in git (`kanban/tickets.json`) or, for a team working at once, in a Jira project
 (`board.py jira connect`), with the same commands and rules either way. `board.py jira check`
-says what is still missing in Jira, and teammates join with `/slate:init`.
+says what is still missing in Jira, and teammates join with `/slate:init` (it adds them to the
+team list with their Jira name and login email, asking only their role).
 
 ## Install
 

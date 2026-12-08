@@ -533,11 +533,19 @@ right now. Change both only through board.py:
 | Command | Does |
 |---|---|
 | `members [--role ROLE] [--json]` | who is on the team, their roles, open tickets each owns |
+| `members --me [--json]` | read-only: are you on the team list? (prints the `add-member me` line when you aren't) |
 | `add-member NAME --role ROLE [--role …] [--email E]` | add a person |
+| `add-member me --role ROLE` | add yourself: your Jira name and login email (Jira board), or git's user.name and user.email (local board) |
 | `edit-member NAME [--role R] [--add-role R] [--email E] [--rename NEW]` | change a person (owned tickets follow a rename) |
 | `remove-member NAME [--keep-owners]` | remove a person (refused while they own open tickets) |
 | `assign ID[,ID] --to NAME\|me [--not-member]` / `--nobody` | set or clear the owner |
 | `new … --owner NAME\|me` · `next --mine` | owner of a new ticket · only your tickets and unowned ones |
+
+**Who "me" is:** on a Jira board the signed-in Jira user, on a local board git's `user.name` and
+`user.email`, matched to a team member by email first, then name (so "Pri" with your email is
+you). On a Jira board `add-member` and `edit-member --email` check that the email (or the name,
+without one) finds exactly one Jira user who can be assigned issues in the project; otherwise
+they refuse, saying who matched, and nothing is saved. A local board makes no Jira call.
 
 ## A board in Jira
 
@@ -639,8 +647,9 @@ After `jira connect`:
 - **Company-managed:** the new statuses show on the Jira board under "Unmapped statuses" until a
   board admin drags each into a column (Board settings → Columns). Slate's commands and board page
   don't need this; only Jira's own board view does.
-- `add-member NAME --role ROLE --email THEIR-JIRA-EMAIL` for each person, so `assign` and
-  planning find the right Jira user.
+- `add-member me --role ROLE` for yourself, and `add-member NAME --role ROLE --email
+  THEIR-JIRA-EMAIL` for each other person, so `assign` and planning find the right Jira user.
+  The email must find exactly one Jira user who can be assigned issues in the project.
 - Leave the `[ID]` at the start of titles and the `slate` / `slate-<ID>` labels alone. They are
   how Slate recognises its issues. If one goes missing it is reported, and the next change to
   the ticket puts it back.
@@ -669,9 +678,11 @@ Everyone who joins the board does this once on each machine they use:
    Slate never switches certificate checks off.
 5. **Check:** `python3 kanban/board.py jira check`. It says whether they can see the project, have
    the permissions, can own tickets, and are on the team list.
-6. **Optional, be on the team list:** a project admin runs `add-member "<Name>" --role "<role>"
-   --email <their Jira email>` once. It only lets planning suggest them as a ticket's owner by role
-   and lets others `assign --to "<Name>"`. Without it they still claim, build and own tickets.
+6. **Be on the team list:** `python3 kanban/board.py add-member me --role "<role>"` adds them
+   with their Jira name and login email. Changing the team list needs "Administer projects";
+   without it the command prints the exact `add-member "<Jira name>" --role "<role>" --email
+   <email>` line for a project admin to run. It lets planning suggest them as a ticket's owner by
+   role and lets others `assign --to "<Name>"`. Without it they still claim, build and own tickets.
 
 `/slate:init` in their clone does steps 3–6 with them: it sees `Board source: jira`, skips the
 setup questions and walks them through the token, `jira login`, `jira check` and the team list.

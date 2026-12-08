@@ -93,6 +93,18 @@ Board schema **3** (unchanged; `meta.members` and a ticket's `owner` are new opt
 - Jira sub-tasks, read only: `show <ID>` lists the ticket's sub-tasks (key, title, status,
   assignee). Slate never creates, edits, moves or stores them, and `doctor` and `jira adopt` no
   longer treat them as issues missing from the board.
+- Everyone on the team list, matched to their Jira account. `add-member me --role ROLE` adds
+  the person running it: on a Jira board their Jira name and login email, on a local board git's
+  user.name and user.email. On a Jira board `add-member` and `edit-member --email` check that the
+  email (or the name) finds exactly one Jira user who can be assigned issues in the project, and
+  refuse with who matched otherwise; nothing is saved. Without "Administer projects" the refusal
+  prints the exact `add-member` line for a project admin. `me` (`assign --to me`, `new --owner
+  me`, `next --mine`, `jira check`) is matched to a team member by email first, then name, so a
+  member listed under another name is still found and still gets the right Jira account.
+  `members --me [--json]` says, read-only, whether you are on the list. `/slate:init` always asks
+  who is on the team (one person is fine), a teammate joining a Jira board is asked only their
+  role, `/slate:upgrade` asks when the team list is empty, and `/slate:work` and `/slate:status`
+  offer once to add you when you aren't on it.
 
 ### Changed
 

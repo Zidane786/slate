@@ -72,11 +72,13 @@ one at a time, waiting for each:
    `ask the user:` question. Permissions and "assignable" are fixed by a Jira admin in Jira; stop
    and say what to ask for. "This clone doesn't use it yet" can't happen here (SLATE.md already
    says `Board source: jira`).
-5. **Team list (optional):** if `jira check` notes they aren't on it, say it only lets planning
-   suggest them as an owner by role, and ask "Add you to the team list? (a) yes (b) skip". On a
-   yes ask their role and run
-   `python3 kanban/board.py add-member "<their Jira name>" --role "<role>" --email <their email>`.
-   Refused for "Administer projects" → tell them which project admin to ask to run it, and go on.
+5. **Team list:** if `jira check` notes they aren't on it: they are already signed in, so Slate
+   knows their Jira name and login email; don't ask for either. Say the team list lets planning
+   suggest them as an owner by role, and ask only "What's your role on the team? (or skip)". On
+   an answer run `python3 kanban/board.py add-member me --role "<role>"` (it adds their Jira name
+   and login email). Refused for "Administer projects" → show them the exact `add-member` line it
+   prints for a project admin (or the one `jira check` printed), say which project admin to ask,
+   and go on. Skip → go on.
 6. Step 4b (the board server; no merge driver on a Jira board), then `python3 kanban/board.py
    status`, and finish with: "You're set up. `/slate:work` offers your tickets and unowned ones;
    `/slate:status` shows what teammates did in Jira. When your token expires, run
@@ -160,11 +162,16 @@ recommendation) as option (a). Skip any question whose answer you already know. 
    the checklist, sign-in and `jira check`; never `jira connect`, which would make Jira the only
    board).
 
-   **Team members** (ask when (b)/(c) was picked here, or the user mentions teammates): "Who is
-   on the team, and what does each do? (e.g. Priya — game developer, Sam — designer). Planning
-   uses the roles to suggest who owns each ticket. (a) add them now (b) later". Each one:
-   `python3 kanban/board.py add-member "<name>" --role "<role>" [--email <email>]` (on a Jira
-   board the email finds their Jira account).
+   **Team members** (ask always, for every new project; one person is a fine answer): "Who is
+   on the team, and what does each do? Give each person's name, role and email (e.g. Priya —
+   game developer — priya@example.com, Sam — designer). Planning uses the roles to suggest who
+   owns each ticket. (a) add them now (b) later". Offer the person running init first: "Add you
+   as <git user.name> (<git user.email>)? What's your role?" → `python3 kanban/board.py add-member
+   me --role "<role>"` (git's name and email; on a Jira board their Jira name and login email).
+   Each other person: `python3 kanban/board.py add-member "<name>" --role "<role>" [--email
+   <email>]`. On a Jira board (after step 4c) the email, or the name without one, must find exactly
+   one Jira user who can be assigned issues in the project; a refusal names who matched: ask the
+   user for that person's Jira login email and run it again.
 9. **Repository address** (only with a remote): "Link commits on the board to `<repo_url>`?
    (a) yes (b) another address (c) no".
 10. **Someday ideas:** "Add an unscheduled `BACKLOG` phase for ideas that aren't planned yet?
@@ -401,8 +408,9 @@ Do this after step 5 has written SLATE.md (with `Board source: local` for now; `
    [ ] Signs in, in a separate terminal window: python3 kanban/board.py jira login
        (not at the agent's ! prompt, which can't type answers; never paste the token in a chat)
    [ ] Checks: python3 kanban/board.py jira check  (everything "ok")
-   [ ] Optional: on the team list, so planning can suggest them as an owner by role
-       (a project admin runs add-member "<name>" --role "<role>" --email <their Jira email>)
+   [ ] On the team list, so planning can suggest them as an owner by role: /slate:init asks
+       only their role and runs add-member me (a project admin runs the add-member line it
+       prints when they lack Administer projects)
    Easiest: they run /slate:init in their clone; it walks them through all of this.
    Later: token expired → jira login again · new machine → sign in again · leaving → jira logout
    ```
@@ -411,9 +419,11 @@ Do this after step 5 has written SLATE.md (with `Board source: local` for now; `
    (Board settings → Columns). Until then those cards are hidden on Jira's own board. Slate's
    commands and board page work either way. Team-managed projects need nothing: each status
    is a column already.
-7. **Team members:** offer `add-member "<name>" --role "<role>" --email <their Jira email>` for
-   each person. The email finds the right Jira user; if Jira hides emails, give their full Jira
-   name instead.
+7. **Team members:** offer `add-member me --role "<role>"` for the person connecting (their Jira
+   name and login email), then `add-member "<name>" --role "<role>" --email <their Jira email>` for
+   each other person. The email must find exactly one Jira user who can be assigned issues in the
+   project (or, without an email, their full Jira name); a refusal names who matched, so ask the
+   user which one and run it again. Nothing is saved until it matches.
 8. **Keep the tags:** tell the user that the `[ID]` at the start of a Jira title and the
    `slate` / `slate-<ID>` labels are how Slate recognises its issues. Removing them is reported,
    and the next change to the ticket puts them back.

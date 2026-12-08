@@ -79,6 +79,13 @@ title) when you talk to the user.
    anything more. Show the warning and its `fix:` lines (`diff <ref>` to look, `sync --from
    <ref>` to bring changes across) and let the user choose, or suggest `/slate:sync`. Never sync
    on your own.
+9. **On the team list?** Once per conversation, when `python3 kanban/board.py members` lists
+   anyone: `python3 kanban/board.py members --me --json`. `"me": null` → offer once per
+   conversation: "You're <name> (<email>). Add you to the team list? What's your role?" (name and
+   email from that JSON). On an answer run `python3 kanban/board.py add-member me --role
+   "<role>"`; refused for "Administer projects" → show the exact `add-member` line it prints for
+   a project admin. No, skip or no answer → go on. Never block the work on it, and don't ask
+   again in this conversation. No team list yet, or already on it → say nothing.
 
 ## Step 1: pick
 
