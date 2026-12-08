@@ -116,6 +116,11 @@ Then stop it: `PY kanban/board.py serve --stop` (the runtime file `kanban/.slate
 `PY kanban/board.py status` shows "· 1 cancelled"; the board page shows a folded Cancelled column
 after Done. Undo: `PY kanban/board.py uncancel SCR-001 --handoff "needed after all"`.
 
+**Owners:** `PY kanban/board.py add-member "Sam" --role designer`, then
+`PY kanban/board.py assign SCR-001 --to Sam` → on the board page the SCR-001 card shows
+"owner: Sam", its details say "Owner: Sam" (another ticket: "Owner: Nobody yet"), and Owner → Sam in
+the filter row leaves only Sam's tickets; Owner → Nobody leaves only unowned ones.
+
 **View-only mode:** `PY -m http.server 8090` inside `kanban/`, open it, confirm the header says
 **"View only"**, drag a card, and check the **"Copy as board.py commands"** button produces a
 `set …` command. Stop the server.
@@ -296,6 +301,10 @@ scopes"). Never paste the token into an agent chat. In the scratch project (afte
       `Board source: jira` and `kanban/tickets.json` is gone.
 - [ ] `PY kanban/board.py status`, `next`, `show PFX-001` and `show <JIRA-KEY>` all work and match
       what Jira shows.
+- [ ] Back to back, with no pause: `new --draft --title A --summary a --phase <P>`, then
+      `new --draft --title B --summary b --phase <P>`, then `status` → A and B have different ids
+      and both show at once. `set <A> in_progress --handoff x` then `show <A>` straight away →
+      In progress.
 - [ ] `PY kanban/board.py set PFX-001 in_progress --handoff "start"` → the Jira issue moves to
       In Progress, gets the comment, and the other account sees the claim in its own clone
       (`next` there says "on: <you> (<branch>)").

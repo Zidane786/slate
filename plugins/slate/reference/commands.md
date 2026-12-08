@@ -542,6 +542,10 @@ days, as chosen when making them; then make a new one and run `jira login` again
 `~/.slate/credentials.json` (private to the user; `SLATE_HOME` moves it; `SLATE_JIRA_EMAIL` +
 `SLATE_JIRA_TOKEN` override it, for Jira Cloud sites only unless `SLATE_JIRA_SITE` names the site).
 Agents never read it, search for it or ask for the token: the guard hook blocks it.
+A command always sees what the previous one on this machine did, even though Jira's search
+catches up a few seconds late: `board.py` keeps the ids of issues it changed in the last 10 minutes
+in `~/.slate/recent.json` (ids only, never in the repo) and asks Jira to include their latest
+state. A teammate's change on another machine can take a few seconds to show.
 A write that stops half-way says what already reached Jira; `status` shows the board as it is, and
 the next change to a half-written ticket finishes it. A `jira connect` that stopped half-way
 carries on when run again. Labels and descriptions people wrote in Jira are kept.

@@ -169,8 +169,9 @@ tickets only when Claude runs `board.py add` (which deletes `preview.json`).
 
 ## Search, filters, keyboard
 
-- Search matches id, title, summary, story, description and labels, as you type.
-- Filters: phase, area, priority and status (multi-select), "Ready to start only" (Backlog
+- Search matches id, title, summary, story, description, labels and owner, as you type.
+- Filters: phase, area, priority, status and owner (multi-select; Owner lists everyone who owns a
+  ticket, the team list, and Nobody), "Ready to start only" (Backlog
   or Ready with everything it needs Done) and "Hide done". They apply to both views.
 - `/` focuses search. `Esc` closes the drawer. `←` / `→` go to the previous or next ticket
   while the drawer is open.
@@ -554,7 +555,14 @@ python3 kanban/board.py jira adopt --all --dry-run     # Jira issues with no Sla
 python3 kanban/board.py jira disconnect --dry-run      # back to kanban/tickets.json
 ```
 
-Changes people make in Jira show up on the board. A move that skipped a Slate gate (done
+Each card shows its owner ("owner: Sam"), and a ticket's details say "Owner: Sam" or "Owner: Nobody
+yet", on a local board and a Jira board alike.
+
+Changes people make in Jira show up on the board. Jira's search catches up a few seconds after a
+change, so `board.py` remembers the issues it changed in the last 10 minutes (only their ids, in
+`~/.slate/recent.json`, never in the repo) and asks Jira for their latest state: the next command
+always sees what the last one did. A teammate's change on another machine can take a few seconds
+to show. A move that skipped a Slate gate (done
 without a merged PR) is reported in `status` and `doctor` ("From Jira") and never undone. A move
 that breaks a rule (a required user test not passed) is put back and reported. The login is
 kept in `~/.slate/credentials.json` (private to you) or `SLATE_JIRA_EMAIL` / `SLATE_JIRA_TOKEN`,

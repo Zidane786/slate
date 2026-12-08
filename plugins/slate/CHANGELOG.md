@@ -60,6 +60,14 @@ Board schema **3** (unchanged; `meta.members` and a ticket's `owner` are new opt
   issue's assignee, and a new ticket is owned by whoever creates it.
 - The board page works on a Jira board: it shows the Jira board and saves clicks to Jira, picking
   up changes made in Jira within a few seconds.
+- The board page shows who owns each ticket: on its card, in its details ("Owner: Sam" or "Nobody
+  yet"), and through an Owner filter (everyone who owns a ticket, the team list, and Nobody).
+  Search finds tickets by owner too.
+- On a Jira board, the next command always sees what the last one did, although Jira's search
+  catches up a few seconds late. Slate remembers the issues it changed in the last 10 minutes
+  (ids only, in `~/.slate/recent.json`) and asks Jira for their latest state. Two tickets made
+  back to back no longer risk getting the same id. A search that keeps sending the same page is
+  refused instead of looping.
 - Tests: a fake Jira server (`tests/fake_jira.py`) with failure injection. There are tests for
   every Jira request and answer (good, empty, 401, 403, 404, 400 with Jira's messages, HTML
   error pages, non-JSON, rate limits and busy answers retried, unreachable, pagination), for
