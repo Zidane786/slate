@@ -778,6 +778,117 @@
         "number": 12,
         "state": "draft"
       }
+    },
+    {
+      "id": "SLATE-005",
+      "title": "Set up only the AI tools the team uses",
+      "summary": "When Slate is set up in a project, it asks which AI coding tools people will use (Claude Code, GitHub Copilot CLI, OpenCode) and adds OpenCode's files only when someone will use OpenCode.",
+      "story": "Zidane runs /slate:init in a new repo and only uses Claude Code. Slate asks which tools the team uses; he says Claude Code, so no .opencode folder or opencode.jsonc appears. Later a teammate starts using OpenCode: they add it with /slate:upgrade and the OpenCode files arrive then.",
+      "description": "Today /slate:init always copies the OpenCode plugin folder (.opencode/plugins/slate, .opencode/commands) and writes opencode.jsonc, even in a project nobody opens in OpenCode. Init now asks one question, records the answer in SLATE.md as 'Agent tools:', and sets up OpenCode only when it is listed (or when init runs inside OpenCode). Upgrade refreshes the OpenCode files only for projects that use OpenCode; an older project without the line keeps its OpenCode files if it has them, and is asked once. Nothing changes for Claude Code or Copilot CLI.",
+      "acceptance": [
+        "/slate:init asks which AI tools the team uses (unless the request already says) and records it in SLATE.md as Agent tools",
+        "Without OpenCode in Agent tools, init creates no .opencode folder and no opencode.jsonc",
+        "With OpenCode (or when init runs inside OpenCode), init sets up OpenCode exactly as before",
+        "/slate:upgrade refreshes OpenCode files only when the project uses OpenCode; a project without the line that already has OpenCode files keeps them and is asked once",
+        "OpenCode can be added later through /slate:upgrade, and the docs say how"
+      ],
+      "test_scenarios": [
+        "When the init skill is read, then its OpenCode copy and opencode.jsonc steps are marked as only for projects with opencode in Agent tools",
+        "When the upgrade skill is read, then its OpenCode refresh step depends on Agent tools, with the older-project rule",
+        "When the SLATE.md template is read, then it has an Agent tools line with an explanation"
+      ],
+      "user_tests": [
+        {
+          "title": "Claude Code only",
+          "setup": "A new empty git repo, Claude Code with the 0.6.0 plugin.",
+          "steps": [
+            "Run /slate:init and answer Claude Code only when asked which AI tools you use",
+            "Look at the files it made"
+          ],
+          "expect": "SLATE.md says Agent tools: claude-code; there is no .opencode folder and no opencode.jsonc.",
+          "required": true
+        }
+      ],
+      "phase": "TEAM",
+      "areas": [
+        "skills",
+        "docs"
+      ],
+      "priority": "P1",
+      "rank": 5,
+      "status": "user_testing",
+      "claimed_by": {
+        "by": "feat/0.6.0",
+        "since": "2026-12-08 15:05"
+      },
+      "depends_on": [],
+      "unlocks": [],
+      "estimate": "0.5d",
+      "labels": [],
+      "handoff": [
+        {
+          "date": "2026-12-08",
+          "status": "in_progress",
+          "note": "Started on feat/0.6.0 (same PR as the rest of 0.6.0, as the user asked); plan: tests first, then init/upgrade skills, template, docs"
+        },
+        {
+          "date": "2026-12-08",
+          "status": "review",
+          "note": "Built: init asks Agent tools, OpenCode set up/refreshed only when listed; docs + release notes; tests 1203 passed (3.13)."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "user_testing",
+          "note": "Ready for you to try: fresh repo, claude --plugin-dir <repo>/plugins/slate, /slate:init, answer Claude Code only; expect no .opencode/ and no opencode.jsonc."
+        }
+      ],
+      "item_checks": {
+        "acceptance:0": {
+          "date": "2026-12-08",
+          "evidence": "init question 15 + {{AGENT_TOOLS}}; test_init_asks_which_agent_tools_the_team_uses"
+        },
+        "acceptance:1": {
+          "date": "2026-12-08",
+          "evidence": "init step 4 / 4b / checklist conditional on opencode; test_init_sets_up_opencode_only_when_the_team_uses_it"
+        },
+        "acceptance:2": {
+          "date": "2026-12-08",
+          "evidence": "copy blocks unchanged; test_opencode copy tests pass (1203 passed)"
+        },
+        "acceptance:3": {
+          "date": "2026-12-08",
+          "evidence": "upgrade step 2b + 0.6.0 step 3; test_upgrade_refreshes_opencode_only_for_projects_that_use_it"
+        },
+        "acceptance:4": {
+          "date": "2026-12-08",
+          "evidence": "README, plugin README, template comment, upgrade notes; test_upgrade_notes_say_how_to_add_opencode_later"
+        },
+        "test:0": {
+          "date": "2026-12-08",
+          "evidence": "test_init_sets_up_opencode_only_when_the_team_uses_it"
+        },
+        "test:1": {
+          "date": "2026-12-08",
+          "evidence": "test_upgrade_refreshes_opencode_only_for_projects_that_use_it"
+        },
+        "test:2": {
+          "date": "2026-12-08",
+          "evidence": "test_slate_md_template_records_the_agent_tools"
+        }
+      },
+      "commits": [
+        {
+          "sha": "01197fcc3bd541967ca396b8d61d9b43e04ed8b8",
+          "date": "2026-12-08",
+          "message": "SLATE-005: set up OpenCode only when the team uses it (Agent tools:)",
+          "branch": "feat/0.6.0"
+        }
+      ],
+      "pr": {
+        "url": "https://github.com/Zidane786/slate/pull/12",
+        "number": 12,
+        "state": "draft"
+      }
     }
   ]
 }
