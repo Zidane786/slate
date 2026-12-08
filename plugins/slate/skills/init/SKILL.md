@@ -63,8 +63,9 @@ one at a time, waiting for each:
 2. `python3 kanban/board.py jira whoami`. Signed in → skip to 4.
 3. **Token and sign-in — the user does this, never you.** Say: "Make an API token at
    https://id.atlassian.com/manage-profile/security/api-tokens with **Create API token** (not
-   'with scopes'), pick an expiry, copy it, then sign in in your own terminal:
-   `! python3 kanban/board.py jira login`. It asks for your Jira email and the token. Don't paste
+   'with scopes'), pick an expiry, copy it, then open a separate terminal window (Terminal, iTerm, a VS Code terminal or a new tmux pane; the agent's `!` prompt can't type answers), go to this project
+   (`cd <project folder>`) and run `python3 kanban/board.py jira login`. It asks for your Jira email
+   and the token. Don't paste
    the token here." Never ask for the token and never read `~/.slate/credentials.json`. No Jira
    account or no access to <KEY> yet → they ask a Jira admin to invite them; stop until then.
 4. `python3 kanban/board.py jira check`. Explain each `todo` line in plain words and ask each
@@ -79,7 +80,7 @@ one at a time, waiting for each:
 6. Step 4b (the board server; no merge driver on a Jira board), then `python3 kanban/board.py
    status`, and finish with: "You're set up. `/slate:work` offers your tickets and unowned ones;
    `/slate:status` shows what teammates did in Jira. When your token expires, run
-   `! python3 kanban/board.py jira login` again." Stop.
+   `python3 kanban/board.py jira login` again, in a separate terminal window." Stop.
 
 ## Step 1: look through the repo (read-only)
 
@@ -363,8 +364,9 @@ Do this after step 5 has written SLATE.md (with `Board source: local` for now; `
    sure: in Jira, the project's sidebar shows "You're in a team-managed project" at the bottom
    for team-managed ones.
 
-1. **Sign in — the user does this, never you.** Ask: "Please sign in to Jira in your own
-   terminal: `! python3 kanban/board.py jira login --site <site>`. It asks for your email and an
+1. **Sign in — the user does this, never you.** Ask: "Please sign in to Jira from
+   a separate terminal window (Terminal, iTerm, a VS Code terminal or a new tmux pane; the agent's `!` prompt can't type answers): `cd <project folder>`, then
+   `python3 kanban/board.py jira login --site <site>`. It asks for your email and an
    API token (make one at https://id.atlassian.com/manage-profile/security/api-tokens with
    'Create API token', not 'with scopes')." Never ask for the token, never read
    `~/.slate/credentials.json` (the guard hook blocks it). Then
@@ -396,8 +398,8 @@ Do this after step 5 has written SLATE.md (with `Board source: local` for now; `
    [ ] Has a Jira account with access to <KEY> (a Jira admin invites them)
    [ ] git pull (brings SLATE.md with Board source: jira); Slate plugin at this version or newer
    [ ] Makes an API token: https://id.atlassian.com/manage-profile/security/api-tokens
-   [ ] Signs in, in their own terminal: python3 kanban/board.py jira login
-       (in Claude Code: ! python3 kanban/board.py jira login; never paste the token in a chat)
+   [ ] Signs in, in a separate terminal window: python3 kanban/board.py jira login
+       (not at the agent's ! prompt, which can't type answers; never paste the token in a chat)
    [ ] Checks: python3 kanban/board.py jira check  (everything "ok")
    [ ] Optional: on the team list, so planning can suggest them as an owner by role
        (a project admin runs add-member "<name>" --role "<role>" --email <their Jira email>)

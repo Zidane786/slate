@@ -58,7 +58,8 @@ directly. `status` and `list` take the same filters (e.g. `status --label bug`).
   lists moves and edits teammates made in Jira that skipped a Slate gate or that Slate put back,
   and issues with broken Slate tags. Report each in plain words with its `ask the user:` line.
   `doctor` adds `jira-*` problems: a missing login means the user runs
-  `! python3 kanban/board.py jira login` in their own terminal (never signed in on this machine →
+  `python3 kanban/board.py jira login` in a separate terminal window, not at the `!` prompt, which
+  can't type answers (never signed in on this machine →
   suggest `/slate:init`, which walks them through joining). Anything else about Jira:
   `python3 kanban/board.py jira check` names it. `jira-not-on-board` means Jira
   issues with no Slate data; offer `jira adopt --all --dry-run` through `/slate:plan`.

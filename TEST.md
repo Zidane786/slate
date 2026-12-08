@@ -284,7 +284,11 @@ note any refusal word for word. Make an API token at
 https://id.atlassian.com/manage-profile/security/api-tokens with "Create API token" (not "with
 scopes"). Never paste the token into an agent chat. In the scratch project (after levels 3–4, so the board has tickets):
 
-- [ ] `PY kanban/board.py jira login --site https://<site>.atlassian.net` in your own terminal →
+- [ ] Inside Claude Code, `! PY kanban/board.py jira login --site …` → refused: it says to open a separate
+      terminal window and gives the `cd "<project>" && … jira login` line (the `!` prompt can't type answers).
+- [ ] On a Mac with python.org Python, before running "Install Certificates.command": `jira login` still
+      reaches Jira (Slate uses the Mac's trusted certificates). Never `CERTIFICATE_VERIFY_FAILED`.
+- [ ] `PY kanban/board.py jira login --site https://<site>.atlassian.net` in a separate terminal window →
       asks for the email and token (the token isn't echoed), prints "Signed in as <you>", and
       `~/.slate/credentials.json` is readable only by you (`ls -l`; on Windows only your account).
       A wrong token → `error: … 401` with the login `fix:`, and nothing is saved.

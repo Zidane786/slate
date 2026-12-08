@@ -100,6 +100,16 @@ Board schema **3** (unchanged; `meta.members` and a ticket's `owner` are new opt
   make a new one. Changing the board's settings without "Administer projects" in Jira says who
   to ask.
 
+### Fixed
+
+- Signing in to Jira works on a Mac whose Python came from python.org and trusts no certificates
+  yet (`CERTIFICATE_VERIFY_FAILED`). Slate then uses the certificates the Mac itself trusts.
+  Certificate checks are never switched off. A certificate problem it can't solve says how to fix
+  it (Install Certificates, another Python, or `SSL_CERT_FILE` for a company proxy). Windows and
+  Linux use their system certificates as before.
+- Every sign-in hint now says to run `jira login` in a separate terminal window. The agent's `!`
+  prompt can't type answers, so the login can't run there.
+
 ### Security
 
 - The Jira login (`~/.slate/credentials.json`, owner-only permissions, or `SLATE_JIRA_EMAIL` /

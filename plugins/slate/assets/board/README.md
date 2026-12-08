@@ -624,9 +624,16 @@ Everyone who joins the board does this once on each machine they use:
 3. **Make an API token:** https://id.atlassian.com/manage-profile/security/api-tokens, with
    **Create API token** (not "with scopes"), and an expiry that suits them.
 4. **Sign in, in their own terminal:** `python3 kanban/board.py jira login`. It asks for the Jira
-   email and the token, and keeps them in `~/.slate/credentials.json`, private to them. In Claude
-   Code type `! python3 kanban/board.py jira login`. Never paste the token into an agent chat.
+   email and the token, and keeps them in `~/.slate/credentials.json`, private to them. Use a
+   separate terminal window (Terminal, iTerm, a VS Code terminal or a new tmux pane): the `!`
+   prompt in Claude Code, Copilot CLI or OpenCode can't type answers, so the login can't run
+   there. Never paste the token into an agent chat.
    `python3 kanban/board.py jira whoami` checks it.
+   `certificate verify failed` when signing in? On a Mac Slate already uses the certificates the
+   Mac trusts; if it still fails, run "Install Certificates.command" in `/Applications/Python 3.x/`,
+   or use `/usr/bin/python3`. Behind a company proxy that checks HTTPS, ask IT for its root
+   certificate as a `.pem` file and set `SSL_CERT_FILE=<path>` (Windows: `set SSL_CERT_FILE=…`).
+   Slate never switches certificate checks off.
 5. **Check:** `python3 kanban/board.py jira check`. It says whether they can see the project, have
    the permissions, can own tickets, and are on the team list.
 6. **Optional, be on the team list:** a project admin runs `add-member "<Name>" --role "<role>"

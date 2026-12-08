@@ -208,6 +208,31 @@ def test_login_without_a_terminal_asks_the_person_to_run_it(priya: Clone, jira: 
     assert "own terminal" in r.stderr
 
 
+def test_login_points_to_a_separate_terminal_window_not_the_agents_prompt(priya: Clone, jira: FakeJira) -> None:
+    # Claude Code's `!` prompt (and Copilot's, OpenCode's) can't type answers, so the login can't run there.
+    r = priya.fail("jira", "login", "--site", jira.url, signed_in=False, stdin="")
+    out = " ".join(r.stderr.split())
+    assert "separate terminal window" in out
+    assert f'cd "{priya.root}"' in out or f'cd "{priya.root.resolve()}"' in out
+    assert "! python" not in out and "type: !" not in out
+
+
+def test_jira_check_sign_in_line_points_to_a_separate_terminal(priya: Clone, jira: FakeJira) -> None:
+    r = priya.fail(*check_args(priya), signed_in=False)
+    out = " ".join(r.stdout.split())
+    assert "separate terminal window" in out and "! python" not in out
+
+
+def test_no_doc_tells_people_to_sign_in_with_the_agents_bang_prompt() -> None:
+    repo = Path(__file__).resolve().parents[1]
+    files = [repo / "README.md", repo / "TEST.md", *sorted((repo / "plugins" / "slate").rglob("*.md")),
+             repo / "plugins" / "slate" / "assets" / "board" / "board.py"]
+    for f in files:
+        text = f.read_text(encoding="utf-8")
+        for bad in ("! python3 kanban/board.py jira login", "! {CMD} jira login", "in Claude Code: !"):
+            assert bad not in text, (f, bad)
+
+
 def test_not_signed_in_gives_the_login_fix(connected: Clone) -> None:
     r = connected.fail("status", signed_in=False)
     errors_ok(r)
@@ -967,7 +992,7 @@ def test_jira_check_before_connecting_says_everything_is_ready(priya: Clone, jir
 def test_jira_check_when_not_signed_in_says_how_to_sign_in(priya: Clone, jira: FakeJira) -> None:
     r = priya.fail(*check_args(priya), signed_in=False)
     assert "jira login" in r.stdout and "without scopes" in r.stdout
-    assert "own terminal" in r.stdout
+    assert "separate terminal window" in " ".join(r.stdout.split())
     assert jira.log == []
 
 
@@ -1211,3 +1236,98 @@ def test_a_search_that_repeats_its_page_token_is_refused(connected: Clone, jira:
     r = connected.fail("status")
     errors_ok(r)
     assert "same page" in r.stderr
+
+
+# ---- HTTPS certificates (a Mac's python.org Python trusts no certificate until it is told to) -------------
+
+def _board_module() -> Any:
+    import importlib.util
+    path = Path(__file__).resolve().parents[1] / "plugins" / "slate" / "assets" / "board" / "board.py"
+    spec = importlib.util.spec_from_file_location("board_tls", str(path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class _Answer:
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+
+    def read(self) -> bytes:
+        return self.body
+
+    def __enter__(self) -> "_Answer":
+        return self
+
+    def __exit__(self, *a: Any) -> None:
+        return None
+
+
+class _Opener:
+    def __init__(self, result: Any) -> None:
+        self.result = result
+        self.opened = 0
+
+    def open(self, req: Any, timeout: float = 0) -> Any:
+        self.opened += 1
+        if isinstance(self.result, BaseException):
+            raise self.result
+        return _Answer(self.result)
+
+
+def _cert_error() -> Any:
+    import ssl
+    import urllib.error
+    return urllib.error.URLError(ssl.SSLCertVerificationError(
+        1, "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate"))
+
+
+def test_a_certificate_problem_says_how_to_fix_it(monkeypatch: Any) -> None:
+    mod = _board_module()
+    monkeypatch.setattr(mod.sys, "platform", "linux")
+    c = mod.JiraClient("https://acme.atlassian.net", "priya@example.com", "t0ken")
+    c.opener = _Opener(_cert_error())
+    with pytest.raises(mod.Refused) as e:
+        c.call("GET", "/rest/api/3/myself")
+    assert "certificate" in e.value.message and "can't reach" not in e.value.message
+    fixes = " ".join(e.value.fix)
+    assert "Install Certificates.command" in fixes and "/usr/bin/python3" in fixes
+    assert "SSL_CERT_FILE" in fixes and "never switches certificate checks off" in fixes
+    assert any(f.startswith("ask the user:") for f in e.value.fix)
+    assert "t0ken" not in e.value.message + fixes
+
+
+def test_on_a_mac_a_certificate_problem_is_retried_with_the_macs_own_certificates(monkeypatch: Any) -> None:
+    mod = _board_module()
+    monkeypatch.setattr(mod.sys, "platform", "darwin")
+    c = mod.JiraClient("https://acme.atlassian.net", "priya@example.com", "t0ken")
+    first, second = _Opener(_cert_error()), _Opener(b'{"displayName": "Priya Shah"}')
+    c.opener = first
+    built = []
+    monkeypatch.setattr(c, "build_opener", lambda: built.append(c.mac_certs) or second)
+    assert c.call("GET", "/rest/api/3/myself") == {"displayName": "Priya Shah"}
+    assert built == [True] and first.opened == 1 and second.opened == 1
+
+
+def test_certificate_checks_stay_on_when_the_macs_certificates_are_added(monkeypatch: Any) -> None:
+    import ssl
+    mod = _board_module()
+    monkeypatch.setattr(mod.sys, "platform", "darwin")
+    asked = []
+    monkeypatch.setattr(mod, "mac_trusted_certs", lambda: asked.append(1) or "")
+    ctx = mod.tls_context(use_mac_certs=True)
+    assert asked == [1]
+    assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname
+    monkeypatch.setattr(mod.sys, "platform", "linux")
+    asked.clear()
+    mod.tls_context(use_mac_certs=True)
+    assert asked == []  # only a Mac has a keychain to ask
+
+
+def test_jira_calls_use_the_certificate_context(monkeypatch: Any) -> None:
+    mod = _board_module()
+    seen = []
+    monkeypatch.setattr(mod, "tls_context", lambda use_mac_certs=False: seen.append(use_mac_certs) or
+                        __import__("ssl").create_default_context())
+    mod.JiraClient("https://acme.atlassian.net", "priya@example.com", "t0ken")
+    assert seen == [False]

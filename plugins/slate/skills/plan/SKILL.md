@@ -51,7 +51,8 @@ their own terminal; one unlock = one edit).
 7. **Jira board, not signed in** (SLATE.md `Board source: jira`, and a command or the session
    line says you're not signed in): say "This board lives in Jira and you aren't signed in on this
    machine. `/slate:init` gets you set up." and stop. An expired token: ask the user to run
-   `! python3 kanban/board.py jira login` in their own terminal. Never ask for the token.
+   `python3 kanban/board.py jira login` in a separate terminal window (the `!` prompt can't type
+   answers). Never ask for the token.
 8. If any board.py command prints a board-of-record warning, stop and ask before writing
    (see `/slate:sync`).
 

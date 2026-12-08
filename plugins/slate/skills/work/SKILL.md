@@ -91,7 +91,8 @@ title) when you talk to the user.
       someone else that the user names → say "<ID> is owned by <owner>" and start only on a yes.
 - [ ] **Jira board** (`Board source: jira`): the board is read from and written to Jira, so
       claims and moves reach the team at once. If a command says the Jira login is missing,
-      ask the user to run `! python3 kanban/board.py jira login` in their own terminal (a new
+      ask the user to run `python3 kanban/board.py jira login` in a separate terminal window, not
+      at the `!` prompt, which can't type answers (a new
       token from "Create API token", not "with scopes", when the old one expired). Never signed
       in on this machine → offer `/slate:init`, which walks them through joining, and stop. Never
       ask for the token, and never read `~/.slate/credentials.json`. Something else wrong with

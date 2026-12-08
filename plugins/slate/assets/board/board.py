@@ -7601,6 +7601,48 @@ def same_site_redirects(site: str) -> Any:
     return SameSite()
 
 
+MAC_KEYCHAINS = ("/System/Library/Keychains/SystemRootCertificates.keychain", "/Library/Keychains/System.keychain")
+
+
+def mac_trusted_certs() -> str:
+    """macOS: the certificates the Mac itself trusts (Apple's roots plus any an admin added), as PEM.
+    A python.org Python has none of its own until 'Install Certificates.command' is run."""
+    out = []
+    for keychain in MAC_KEYCHAINS:
+        try:
+            r = subprocess.run(["security", "find-certificate", "-a", "-p", keychain], capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", timeout=15)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if r.returncode == 0:
+            out.append(r.stdout)
+    return "".join(out)
+
+
+def tls_context(use_mac_certs: bool = False) -> Any:
+    """Python's usual certificate checks (SSL_CERT_FILE / SSL_CERT_DIR are honoured). On a Mac whose Python
+    trusts no certificate at all, or when asked, the Mac's own trusted certificates are added. Checks are
+    never switched off."""
+    import ssl
+    ctx = ssl.create_default_context()
+    empty = not ctx.cert_store_stats().get("x509_ca") and not os.environ.get("SSL_CERT_FILE") \
+        and not os.environ.get("SSL_CERT_DIR")
+    if sys.platform == "darwin" and (use_mac_certs or empty):
+        pem = mac_trusted_certs()
+        if "BEGIN CERTIFICATE" in pem:
+            try:
+                ctx.load_verify_locations(cadata=pem)
+            except (ssl.SSLError, ValueError):
+                pass
+    return ctx
+
+
+def cert_problem(e: BaseException) -> bool:
+    import ssl
+    reason = getattr(e, "reason", e)
+    return isinstance(reason, ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in str(reason)
+
+
 class JiraClient:
     """Jira Cloud REST API over urllib (standard library only), with the person's own email + API token."""
 
@@ -7609,7 +7651,8 @@ class JiraClient:
         import urllib.request
         self.site = site
         self.auth = "Basic " + base64.b64encode(f"{email}:{token}".encode("utf-8")).decode("ascii")
-        self.opener = urllib.request.build_opener(same_site_redirects(site))
+        self.mac_certs = False
+        self.opener = self.build_opener()
         self.calls = 0
         self.writes = 0
         self.reconcile: List[int] = []           # issues changed in the last minutes (this machine): see recent_ids
@@ -7636,6 +7679,11 @@ class JiraClient:
         for k in keys:
             if isinstance(k, str) and k:
                 self.touched_keys[k] = None
+
+    def build_opener(self) -> Any:
+        import urllib.request
+        return urllib.request.build_opener(urllib.request.HTTPSHandler(context=tls_context(self.mac_certs)),
+                                           same_site_redirects(self.site))
 
     def touched_ids(self) -> List[int]:
         ids = dict(self.touched)
@@ -7700,6 +7748,21 @@ class JiraClient:
                 raise
             except (urllib.error.URLError, OSError) as e:
                 reason = getattr(e, "reason", e)
+                if cert_problem(e):
+                    if sys.platform == "darwin" and not self.mac_certs and attempt < 3:
+                        self.mac_certs = True  # try once more with the certificates the Mac trusts
+                        self.opener = self.build_opener()
+                        continue
+                    raise Refused(f"jira: this Python can't check {self.site}'s certificate ({reason})",
+                                  fix=["Python on this computer trusts no certificate that signs this site. On a "
+                                       "Mac with Python from python.org, run 'Install Certificates.command' in "
+                                       "/Applications/Python 3.x/, then run the same command again",
+                                       "or use another Python for Slate (on a Mac /usr/bin/python3 works), and put "
+                                       "it on SLATE.md's `Python:` line",
+                                       ASK + "does your company's network check HTTPS traffic (a proxy)? Then get "
+                                             "its root certificate as a .pem file from IT and set "
+                                             "SSL_CERT_FILE=<path to it> before running Slate. Slate never "
+                                             "switches certificate checks off"])
                 raise Refused(f"jira: can't reach {self.site} ({reason})",
                               fix=["check the network connection, then run the same command again",
                                    ASK + f"is `Jira site: {self.site}` in SLATE.md the right Jira site?"])
@@ -8660,9 +8723,10 @@ def jira_login(a: argparse.Namespace) -> int:
         token = getpass.getpass("Jira API token (not shown): ").strip()
     else:
         raise Refused("jira login: needs your email and API token, typed in your own terminal",
-                      fix=[ASK + f"please run this in your own terminal (in Claude Code type: ! {CMD} jira login "
-                                 f"--site {site}) and type your Jira email and API token there; the token is never "
-                                 "shown to the agent",
+                      fix=[ASK + "please open a separate terminal window (Terminal, iTerm, a VS Code terminal or a "
+                                 "new tmux pane; the agent's ! prompt can't type answers), then run: "
+                                 f'cd "{HERE.parent}" && {CMD} kanban/board.py jira login --site {site} '
+                                 "and type your Jira email and API token there; the token is never shown to the agent",
                            "in CI, set SLATE_JIRA_EMAIL and SLATE_JIRA_TOKEN instead of signing in"])
     if not email or not token:
         raise UsageError("jira login: both the email and the API token are needed",
@@ -9133,7 +9197,8 @@ def jira_check(a: argparse.Namespace) -> int:
         return 0
 
     sign_in = [ASK + f"make an API token at {JIRA_TOKEN_URL} with 'Create API token' (without scopes), then "
-                     f"sign in in your own terminal (in Claude Code: ! {CMD} jira login --site {store.site}); "
+                     "sign in from a separate terminal window (the agent's ! prompt can't type answers): "
+                     f'cd "{HERE.parent}" && {CMD} kanban/board.py jira login --site {store.site}; '
                      "never paste the token into the chat"]
     try:
         cred = creds_for(store.site)
