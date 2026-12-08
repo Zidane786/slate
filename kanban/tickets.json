@@ -223,6 +223,28 @@
           "note": "Real-Jira test (user's site, team-managed SLT): connect worked; found and fixed the Mac certificate error and the ! sign-in hint."
         }
       ],
+      "user_checks": {
+        "0": {
+          "result": "pass",
+          "date": "2026-12-08",
+          "note": "Real SLT (team-managed): /slate:init chose Jira, jira check, connect --dry-run then connect; Slate's columns and tickets in Jira; SLATE.md Board source: jira; tickets.json gone."
+        },
+        "2": {
+          "result": "pass",
+          "date": "2026-12-08",
+          "note": "Real SLT: SLT-5 reads [JT-001] Check A with summary, story, details, Done when (ticked), tests and the 'kept by Slate' line; handoff notes are Jira comments."
+        },
+        "3": {
+          "result": "pass",
+          "date": "2026-12-08",
+          "note": "Real SLT: SLT-7 (JT-003, no PR) moved to Done in Jira; status lists it under From Jira (SLT) with who moved it and an ask-the-user line; Jira keeps it Done."
+        },
+        "4": {
+          "result": "pass",
+          "date": "2026-12-08",
+          "note": "Real SLT: jira disconnect --dry-run showed 5 tickets, 1 phase, 9 columns; then disconnect: kanban/tickets.json back with all 5 tickets (check ok), SLATE.md Board source: local; every SLT issue kept its status, title and labels; a new board page reports storage local."
+        }
+      },
       "item_checks": {
         "acceptance:0": {
           "date": "2026-12-07",
@@ -829,7 +851,7 @@
       ],
       "priority": "P1",
       "rank": 6,
-      "status": "user_testing",
+      "status": "merge_ready",
       "claimed_by": {
         "by": "feat/0.6.0",
         "since": "2026-12-08 15:05"
@@ -853,8 +875,20 @@
           "date": "2026-12-08",
           "status": "user_testing",
           "note": "Ready for you to try: fresh repo, claude --plugin-dir <repo>/plugins/slate, /slate:init, answer Claude Code only; expect no .opencode/ and no opencode.jsonc."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "merge_ready",
+          "note": "Built: init asks which AI tools (Claude Code, Copilot CLI, OpenCode) and sets up OpenCode only when picked; upgrade asks too. Verified: full suite 1293 on 3.13 and 3.9; user test passed (fresh repo, Claude Code only: no .opencode). PR #12."
         }
       ],
+      "user_checks": {
+        "0": {
+          "result": "pass",
+          "date": "2026-12-08",
+          "note": "Run by Claude in a fresh repo with the 0.6.0 plugin (tmux): answer Claude Code only -> SLATE.md 'Agent tools: claude-code', no .opencode/, no opencode.jsonc."
+        }
+      },
       "item_checks": {
         "acceptance:0": {
           "date": "2026-12-08",
@@ -943,7 +977,7 @@
       ],
       "priority": "P1",
       "rank": 7,
-      "status": "user_testing",
+      "status": "merge_ready",
       "claimed_by": {
         "by": "feat/0.6.0",
         "since": "2026-12-08 15:28"
@@ -967,8 +1001,20 @@
           "date": "2026-12-08",
           "status": "user_testing",
           "note": "Ready for you to try on SLT: add a Bug type in Jira (Project settings > Issue types), run jira statuses --create, file a bug and move it to Review; add two sub-tasks to an issue and run show."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "merge_ready",
+          "note": "Built: Jira issue types (Bug and any label mapping), jira check/statuses report and create missing types and workflows. Verified: full suite 1293 on 3.13 and 3.9; on real SLT a Slate bug became a Jira Bug under its epic and moved through Slate's columns. PR #12."
         }
       ],
+      "user_checks": {
+        "0": {
+          "result": "pass",
+          "date": "2026-12-08",
+          "note": "Real SLT: the user added the Bug type in Jira; jira check lists Story, Bug, Epic; jira statuses --create found every column in every workflow; new --bug JT-005 became a Jira Bug (SLT-11) under epic SLT-4 and moved In Progress, Review, Cancelled. Before the type existed, JT-004 was filed as Story with the bug label and jira check gave the steps."
+        }
+      },
       "item_checks": {
         "acceptance:0": {
           "date": "2026-12-08",
@@ -1057,7 +1103,7 @@
       ],
       "priority": "P2",
       "rank": 8,
-      "status": "user_testing",
+      "status": "merge_ready",
       "claimed_by": {
         "by": "feat/0.6.0",
         "since": "2026-12-08 15:28"
@@ -1081,8 +1127,20 @@
           "date": "2026-12-08",
           "status": "user_testing",
           "note": "Ready for you to try on SLT: add a Bug type in Jira (Project settings > Issue types), run jira statuses --create, file a bug and move it to Review; add two sub-tasks to an issue and run show."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "merge_ready",
+          "note": "Built: Jira sub-tasks shown read only in show; doctor/adopt/connect skip them. Verified: full suite 1293 on 3.13 and 3.9; on real SLT SLT-8/SLT-9 show under JT-001. PR #12."
         }
       ],
+      "user_checks": {
+        "0": {
+          "result": "pass",
+          "date": "2026-12-08",
+          "note": "Real SLT: two sub-tasks (SLT-8, SLT-9) under SLT-5; show JT-001 lists both read only with status and assignee; doctor and jira adopt --all --dry-run don't list them."
+        }
+      },
       "item_checks": {
         "acceptance:0": {
           "date": "2026-12-08",
@@ -1213,6 +1271,12 @@
           "date": "2026-12-08",
           "message": "SLATE-008: board page follows the board to and from Jira, keeps its port; reading it over HTTP is never blocked",
           "branch": "feat/0.6.0"
+        },
+        {
+          "sha": "38ff7197108b798e488011d7db6f92e2341ccc82",
+          "date": "2026-12-08",
+          "message": "SLATE-008: a slow board page (Jira board) is not called stale",
+          "branch": "feat/0.6.0"
         }
       ],
       "pr": {
@@ -1261,7 +1325,7 @@
       ],
       "priority": "P1",
       "rank": 9,
-      "status": "user_testing",
+      "status": "merge_ready",
       "claimed_by": {
         "by": "feat/0.6.0",
         "since": "2026-12-08 16:10"
@@ -1290,8 +1354,20 @@
           "date": "2026-12-08",
           "status": "user_testing",
           "note": "Ready for you to try: in the tmux session (restarted on the new plugin), /slate:work offers to add you when you're off the list; add-member me --role tester."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "merge_ready",
+          "note": "Built: team list matched to Jira by email (add-member me, members --me), init/upgrade ask about the team, work/status offer to add you. Verified: full suite 1293 on 3.13 and 3.9; user test passed on real SLT. PR #12."
         }
       ],
+      "user_checks": {
+        "0": {
+          "result": "pass",
+          "date": "2026-12-08",
+          "note": "User ran it on the real SLT board: remove-member --keep-owners, members --me said not on the list with the add line, add-member me added Zidane Sunesara <login email> (developer), members --me found him, an unknown email was refused and nothing saved."
+        }
+      },
       "item_checks": {
         "acceptance:0": {
           "date": "2026-12-08",
