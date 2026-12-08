@@ -185,7 +185,9 @@
       },
       "depends_on": [],
       "unlocks": [
-        "SLATE-002"
+        "SLATE-002",
+        "SLATE-003",
+        "SLATE-004"
       ],
       "estimate": "10d",
       "labels": [
@@ -414,6 +416,12 @@
           "date": "2026-12-08",
           "message": "SLATE-001: teams can share one Slate board in Jira (Slate 0.6.0)",
           "branch": "feat/0.6.0"
+        },
+        {
+          "sha": "05709253d3e11d06c251c07158e0af7a376e837a",
+          "date": "2026-12-08",
+          "message": "SLATE-001: fix CI on Linux and Windows; refuse an oversized ticket before any Jira write",
+          "branch": "feat/0.6.0"
         }
       ],
       "pr": {
@@ -513,6 +521,238 @@
         "sync"
       ],
       "handoff": []
+    },
+    {
+      "id": "SLATE-003",
+      "title": "The board page shows who owns each ticket",
+      "summary": "On the board page every card says who owns it, the ticket's details say it too, and an Owner filter shows just one person's tickets.",
+      "story": "Priya opens the board page in the morning and picks Owner: Priya. She sees only her tickets. On the others, each card says Sam or Nobody, so she knows who to ask and what is free to take.",
+      "description": "Owners were added in 0.6 (assign, new --owner, and the Jira assignee), but the board page didn't show them. This adds the owner to each card and to the ticket's details, and an Owner filter next to Phase, Area, Priority and Status, with every owner on the board, the team list, and Nobody. It works the same on a local board and a Jira board, in the live and the view-only page.",
+      "acceptance": [
+        "Each card with an owner shows the owner's name",
+        "A ticket's details show Owner: <name>, or Nobody yet",
+        "An Owner filter lists the owners on the board, the team list, and Nobody, and shows only the matching tickets",
+        "It works on a local board and a Jira board, in the live and the view-only page"
+      ],
+      "test_scenarios": [
+        "When a ticket has an owner, then its card shows a chip with the owner's name",
+        "When the Owner filter is set to a person, then only that person's tickets are shown",
+        "When the Owner filter is set to Nobody, then only tickets without an owner are shown",
+        "When a ticket's details are opened, then they say who owns it, or Nobody yet"
+      ],
+      "user_tests": [
+        {
+          "title": "See who owns what",
+          "setup": "A board with a few tickets, some assigned with board.py assign ID --to NAME",
+          "steps": [
+            "Open the board page (board.py serve --ensure)",
+            "Look at the cards",
+            "Open Owner in the filter row and pick one person",
+            "Open a ticket"
+          ],
+          "expect": "Cards show their owner; the filter leaves only that person's tickets; the ticket says Owner: <name>",
+          "required": false
+        }
+      ],
+      "technical": "index.html only: an owner chip in cardChips, an Owner row in the drawer, a fdOwner dropdown wired into state.filters, passes() and activeFilterCount(). Owner values come from tickets plus meta.members. Static checks in tests/test_index_static.py and a headless Playwright run against tests/fixtures/board-demo.",
+      "phase": "TEAM",
+      "areas": [
+        "page",
+        "docs",
+        "release"
+      ],
+      "priority": "P2",
+      "rank": 3,
+      "status": "review",
+      "claimed_by": {
+        "by": "feat/0.6.0",
+        "since": "2026-12-08 02:27"
+      },
+      "depends_on": [
+        "SLATE-001"
+      ],
+      "unlocks": [],
+      "estimate": "1d",
+      "labels": [],
+      "handoff": [
+        {
+          "date": "2026-12-08",
+          "status": "in_progress",
+          "note": "Started on feat/0.6.0 (same branch and PR as SLATE-001, as the user asked). Built and tested first in a scratch worktree while the full suite ran. (deps open: SLATE-001 — The user asked to build it now; it is stacked on SLATE-001's unreleased 0.6.0 branch and goes in the same PR #12)"
+        },
+        {
+          "date": "2026-12-08",
+          "status": "review",
+          "note": "Built: owner chip on cards and order rows, 'Owner: <name> / Nobody yet' in the details, an Owner filter (owners, team list, Nobody), search by owner; demo fixture has a team and owners. Tests: 3 new static checks pass; headless Playwright on the demo board view-only and live, and on a board served from the fake Jira. (deps open: SLATE-001 — The user asked to build it now, stacked on SLATE-001's branch in the same PR #12)"
+        },
+        {
+          "date": "2026-12-08",
+          "status": "review",
+          "note": "Finished: built, reviewed (findings fixed), full suite 1195 passed on 3.13 and 3.9, committed and pushed to PR #12 (same PR as SLATE-001). Waiting for merge is refused until SLATE-001 is: move both on once the user passes SLATE-001's real-Jira test."
+        }
+      ],
+      "item_checks": {
+        "acceptance:0": {
+          "date": "2026-12-08",
+          "evidence": "headless: cards show 'owner: Priya' / 'owner: Sam'"
+        },
+        "acceptance:1": {
+          "date": "2026-12-08",
+          "evidence": "headless: 'Owner: Sam' in the details; 'Nobody yet' when unowned"
+        },
+        "acceptance:2": {
+          "date": "2026-12-08",
+          "evidence": "headless: Owner menu = Lee 0, Priya 3, Sam 2, Nobody 10 (Lee from the team list); filtering works"
+        },
+        "acceptance:3": {
+          "date": "2026-12-08",
+          "evidence": "headless on the demo board view-only (http.server) and live (serve), and live on a board served from the fake Jira: 'Owner: Sam Lee'"
+        },
+        "test:0": {
+          "date": "2026-12-08",
+          "evidence": "test_cards_details_and_a_filter_show_who_owns_each_ticket; headless: 5 'owner:' chips on the demo board (view-only and live)"
+        },
+        "test:1": {
+          "date": "2026-12-08",
+          "evidence": "headless Playwright, view-only and live: Owner -> Sam leaves 2 cards, both 'owner: Sam'"
+        },
+        "test:2": {
+          "date": "2026-12-08",
+          "evidence": "test_the_owner_filter_counts_nobody_too; headless: Owner -> Nobody leaves 8 cards with no owner chip"
+        },
+        "test:3": {
+          "date": "2026-12-08",
+          "evidence": "headless: ACME-003 details show 'Owner: Sam' (#ownerLine); static check for 'Nobody yet'"
+        }
+      },
+      "commits": [
+        {
+          "sha": "d49edce0971d4eacbc073ae9e5453e49de39e67f",
+          "date": "2026-12-08",
+          "message": "SLATE-003: the board page shows who owns each ticket",
+          "branch": "feat/0.6.0"
+        },
+        {
+          "sha": "137b0e0911724aa050342826a50d14c899f7fa27",
+          "date": "2026-12-08",
+          "message": "SLATE-003, SLATE-004: docs",
+          "branch": "feat/0.6.0"
+        }
+      ],
+      "pr": {
+        "url": "https://github.com/Zidane786/slate/pull/12",
+        "number": 12,
+        "state": "draft"
+      }
+    },
+    {
+      "id": "SLATE-004",
+      "title": "A change made a moment ago always shows on a Jira board",
+      "summary": "On a Jira board, the next command always sees what the last one just did, even though Jira's search takes a few seconds to catch up.",
+      "story": "Sam adds two tickets one straight after the other on the Jira board. The second gets the next number, not the same one, and status right afterwards shows both. When he moves a ticket to review, show says review at once.",
+      "description": "Jira's search is updated a few seconds after a change. Slate reads the board through search, so a command run right after a write could miss a ticket that was just created or see its old status, and two tickets made back to back could get the same id. Slate now remembers, on this machine only, the Jira issues it changed in the last 10 minutes and asks Jira to include their latest state in every search. Nothing goes into the repo. A teammate's change on another machine can still take a few seconds to show; that is unchanged.",
+      "acceptance": [
+        "A ticket created a moment ago shows in the next command",
+        "Two tickets created back to back get different ids",
+        "A change made a moment ago (status, title) shows in the next command",
+        "The list of recently changed issues stays on this machine, outside the repo, and is forgotten after 10 minutes"
+      ],
+      "test_scenarios": [
+        "When Jira's search lags and a ticket was just created, then the next status shows it",
+        "When Jira's search lags, then two tickets created back to back get different ids",
+        "When Jira's search lags and a ticket was just moved, then the next show has the new status",
+        "When the remembered changes are older than 10 minutes, then they aren't sent"
+      ],
+      "technical": "POST /rest/api/3/search/jql accepts reconcileIssues (up to 50 issue ids) for read-after-write consistency. board.py keeps the ids of issues it created or changed, with times, in SLATE_HOME/recent.json keyed by site and project (pruned to 10 minutes and 50 ids) and sends them on every search. tests/fake_jira.py gets a search-lag mode: changed issues stay stale in search until indexed, unless reconciled.",
+      "phase": "TEAM",
+      "areas": [
+        "board",
+        "docs",
+        "release"
+      ],
+      "priority": "P1",
+      "rank": 4,
+      "status": "review",
+      "claimed_by": {
+        "by": "feat/0.6.0",
+        "since": "2026-12-08 02:27"
+      },
+      "depends_on": [
+        "SLATE-001"
+      ],
+      "unlocks": [],
+      "estimate": "1d",
+      "labels": [],
+      "handoff": [
+        {
+          "date": "2026-12-08",
+          "status": "in_progress",
+          "note": "Started on feat/0.6.0 (same branch and PR as SLATE-001, as the user asked). Built and tested first in a scratch worktree while the full suite ran. (deps open: SLATE-001 — The user asked to build it now; it is stacked on SLATE-001's unreleased 0.6.0 branch and goes in the same PR #12)"
+        },
+        {
+          "date": "2026-12-08",
+          "status": "review",
+          "note": "Built: reconcileIssues on every Jira search with the ids this machine changed in the last 10 minutes (~/.slate/recent.json, ids only), key-to-id map from search, repeated page token refused. Fake Jira gained a search-lag mode. 7 new tests; they fail on the old code (two back-to-back tickets got the same id). Jira tests: 192 passed. (deps open: SLATE-001 — The user asked to build it now, stacked on SLATE-001's branch in the same PR #12)"
+        },
+        {
+          "date": "2026-12-08",
+          "status": "review",
+          "note": "Finished: built, reviewed (findings fixed), full suite 1195 passed on 3.13 and 3.9, committed and pushed to PR #12 (same PR as SLATE-001). Waiting for merge is refused until SLATE-001 is: move both on once the user passes SLATE-001's real-Jira test."
+        }
+      ],
+      "item_checks": {
+        "acceptance:0": {
+          "date": "2026-12-08",
+          "evidence": "test_a_ticket_created_a_moment_ago_shows_in_the_next_command against the fake Jira's search-lag mode"
+        },
+        "acceptance:1": {
+          "date": "2026-12-08",
+          "evidence": "test_two_tickets_created_back_to_back_get_different_ids"
+        },
+        "acceptance:2": {
+          "date": "2026-12-08",
+          "evidence": "test_a_move_made_a_moment_ago_shows_in_the_next_command (status and title)"
+        },
+        "acceptance:3": {
+          "date": "2026-12-08",
+          "evidence": "test_the_remembered_list_keeps_only_issue_ids_outside_the_repo; test_remembered_changes_older_than_ten_minutes_are_not_sent"
+        },
+        "test:0": {
+          "date": "2026-12-08",
+          "evidence": "test_a_ticket_created_a_moment_ago_shows_in_the_next_command (fails on the old code)"
+        },
+        "test:1": {
+          "date": "2026-12-08",
+          "evidence": "test_two_tickets_created_back_to_back_get_different_ids (old code gave both the same id)"
+        },
+        "test:2": {
+          "date": "2026-12-08",
+          "evidence": "test_a_move_made_a_moment_ago_shows_in_the_next_command; test_without_the_remembered_issues_search_would_be_stale"
+        },
+        "test:3": {
+          "date": "2026-12-08",
+          "evidence": "test_remembered_changes_older_than_ten_minutes_are_not_sent"
+        }
+      },
+      "commits": [
+        {
+          "sha": "2a26c1740ef1b22966130484fae3fae99af11a5d",
+          "date": "2026-12-08",
+          "message": "SLATE-004: a change made a moment ago always shows on a Jira board",
+          "branch": "feat/0.6.0"
+        },
+        {
+          "sha": "137b0e0911724aa050342826a50d14c899f7fa27",
+          "date": "2026-12-08",
+          "message": "SLATE-003, SLATE-004: docs",
+          "branch": "feat/0.6.0"
+        }
+      ],
+      "pr": {
+        "url": "https://github.com/Zidane786/slate/pull/12",
+        "number": 12,
+        "state": "draft"
+      }
     }
   ]
 }
