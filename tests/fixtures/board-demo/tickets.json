@@ -93,6 +93,28 @@
         "removed": "2026-09-25",
         "reason": "No phone numbers on file; dropped for now"
       }
+    ],
+    "members": [
+      {
+        "name": "Priya",
+        "roles": [
+          "backend developer"
+        ],
+        "email": "priya@example.com"
+      },
+      {
+        "name": "Sam",
+        "roles": [
+          "designer"
+        ],
+        "email": "sam@example.com"
+      },
+      {
+        "name": "Lee",
+        "roles": [
+          "tester"
+        ]
+      }
     ]
   },
   "phases": [
@@ -168,7 +190,8 @@
           "status": "done",
           "note": "Review clean. Sending details live in the settings file that is not committed."
         }
-      ]
+      ],
+      "owner": "Priya"
     },
     {
       "id": "ACME-002",
@@ -271,7 +294,8 @@
         "number": 42,
         "title": "Password reset: request a link by email",
         "state": "merged"
-      }
+      },
+      "owner": "Priya"
     },
     {
       "id": "ACME-003",
@@ -362,7 +386,8 @@
         "number": 47,
         "title": "Reset email design",
         "state": "draft"
-      }
+      },
+      "owner": "Sam"
     },
     {
       "id": "ACME-011",
@@ -490,7 +515,8 @@
           "date": "2026-09-26",
           "evidence": "tests/test_reset.py::test_mismatch_saves_nothing"
         }
-      }
+      },
+      "owner": "Sam"
     },
     {
       "id": "ACME-005",
@@ -601,7 +627,8 @@
         "number": 49,
         "title": "Clear advice when a new password is too weak",
         "state": "open"
-      }
+      },
+      "owner": "Priya"
     },
     {
       "id": "ACME-006",
