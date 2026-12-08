@@ -1277,6 +1277,12 @@
           "date": "2026-12-08",
           "message": "SLATE-008: a slow board page (Jira board) is not called stale",
           "branch": "feat/0.6.0"
+        },
+        {
+          "sha": "ce4997c758c9ba68aa1ac801de1daba2bf4cc8c7",
+          "date": "2026-12-08",
+          "message": "SLATE-008: on Windows a port held on 0.0.0.0 stays taken",
+          "branch": "feat/0.6.0"
         }
       ],
       "pr": {
