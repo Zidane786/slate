@@ -462,7 +462,7 @@
       "pr": {
         "url": "https://github.com/Zidane786/slate/pull/12",
         "number": 12,
-        "state": "draft"
+        "state": "merged"
       }
     },
     {
@@ -702,7 +702,7 @@
       "pr": {
         "url": "https://github.com/Zidane786/slate/pull/12",
         "number": 12,
-        "state": "draft"
+        "state": "merged"
       }
     },
     {
@@ -811,7 +811,7 @@
       "pr": {
         "url": "https://github.com/Zidane786/slate/pull/12",
         "number": 12,
-        "state": "draft"
+        "state": "merged"
       }
     },
     {
@@ -851,11 +851,7 @@
       ],
       "priority": "P1",
       "rank": 6,
-      "status": "merge_ready",
-      "claimed_by": {
-        "by": "feat/0.6.0",
-        "since": "2026-12-08 15:05"
-      },
+      "status": "done",
       "depends_on": [],
       "unlocks": [],
       "estimate": "0.5d",
@@ -880,6 +876,11 @@
           "date": "2026-12-08",
           "status": "merge_ready",
           "note": "Built: init asks which AI tools (Claude Code, Copilot CLI, OpenCode) and sets up OpenCode only when picked; upgrade asks too. Verified: full suite 1293 on 3.13 and 3.9; user test passed (fresh repo, Claude Code only: no .opencode). PR #12."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "done",
+          "note": "PR #12 merged by the user on 2026-12-08; released as Slate 0.6.0."
         }
       ],
       "user_checks": {
@@ -934,7 +935,7 @@
       "pr": {
         "url": "https://github.com/Zidane786/slate/pull/12",
         "number": 12,
-        "state": "draft"
+        "state": "merged"
       }
     },
     {
@@ -977,11 +978,7 @@
       ],
       "priority": "P1",
       "rank": 7,
-      "status": "merge_ready",
-      "claimed_by": {
-        "by": "feat/0.6.0",
-        "since": "2026-12-08 15:28"
-      },
+      "status": "done",
       "depends_on": [],
       "unlocks": [],
       "estimate": "1d",
@@ -1006,6 +1003,11 @@
           "date": "2026-12-08",
           "status": "merge_ready",
           "note": "Built: Jira issue types (Bug and any label mapping), jira check/statuses report and create missing types and workflows. Verified: full suite 1293 on 3.13 and 3.9; on real SLT a Slate bug became a Jira Bug under its epic and moved through Slate's columns. PR #12."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "done",
+          "note": "PR #12 merged by the user on 2026-12-08; released as Slate 0.6.0."
         }
       ],
       "user_checks": {
@@ -1064,7 +1066,7 @@
       "pr": {
         "url": "https://github.com/Zidane786/slate/pull/12",
         "number": 12,
-        "state": "draft"
+        "state": "merged"
       }
     },
     {
@@ -1103,11 +1105,7 @@
       ],
       "priority": "P2",
       "rank": 8,
-      "status": "merge_ready",
-      "claimed_by": {
-        "by": "feat/0.6.0",
-        "since": "2026-12-08 15:28"
-      },
+      "status": "done",
       "depends_on": [],
       "unlocks": [],
       "estimate": "0.5d",
@@ -1132,6 +1130,11 @@
           "date": "2026-12-08",
           "status": "merge_ready",
           "note": "Built: Jira sub-tasks shown read only in show; doctor/adopt/connect skip them. Verified: full suite 1293 on 3.13 and 3.9; on real SLT SLT-8/SLT-9 show under JT-001. PR #12."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "done",
+          "note": "PR #12 merged by the user on 2026-12-08; released as Slate 0.6.0."
         }
       ],
       "user_checks": {
@@ -1178,7 +1181,7 @@
       "pr": {
         "url": "https://github.com/Zidane786/slate/pull/12",
         "number": 12,
-        "state": "draft"
+        "state": "merged"
       }
     },
     {
@@ -1203,11 +1206,7 @@
       ],
       "priority": "P1",
       "rank": 1,
-      "status": "merge_ready",
-      "claimed_by": {
-        "by": "feat/0.6.0",
-        "since": "2026-12-08 16:10"
-      },
+      "status": "done",
       "depends_on": [],
       "unlocks": [
         "SLATE-001"
@@ -1237,6 +1236,11 @@
           "date": "2026-12-08",
           "status": "merge_ready",
           "note": "Board page follows the board to/from Jira, keeps its port, HTTP reads of the board never blocked; verified on the real project; PR https://github.com/Zidane786/slate/pull/12"
+        },
+        {
+          "date": "2026-12-08",
+          "status": "done",
+          "note": "PR #12 merged by the user on 2026-12-08; released as Slate 0.6.0."
         }
       ],
       "item_checks": {
@@ -1288,7 +1292,7 @@
       "pr": {
         "url": "https://github.com/Zidane786/slate/pull/12",
         "number": 12,
-        "state": "draft"
+        "state": "merged"
       }
     },
     {
@@ -1331,11 +1335,7 @@
       ],
       "priority": "P1",
       "rank": 9,
-      "status": "merge_ready",
-      "claimed_by": {
-        "by": "feat/0.6.0",
-        "since": "2026-12-08 16:10"
-      },
+      "status": "done",
       "depends_on": [],
       "unlocks": [],
       "estimate": "1d",
@@ -1365,6 +1365,11 @@
           "date": "2026-12-08",
           "status": "merge_ready",
           "note": "Built: team list matched to Jira by email (add-member me, members --me), init/upgrade ask about the team, work/status offer to add you. Verified: full suite 1293 on 3.13 and 3.9; user test passed on real SLT. PR #12."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "done",
+          "note": "PR #12 merged by the user on 2026-12-08; released as Slate 0.6.0."
         }
       ],
       "user_checks": {
@@ -1427,7 +1432,7 @@
       "pr": {
         "url": "https://github.com/Zidane786/slate/pull/12",
         "number": 12,
-        "state": "draft"
+        "state": "merged"
       }
     }
   ]
