@@ -177,13 +177,15 @@
         "release"
       ],
       "priority": "P1",
-      "rank": 1,
+      "rank": 2,
       "status": "user_testing",
       "claimed_by": {
         "by": "feat/0.6.0",
         "since": "2026-12-07 20:28"
       },
-      "depends_on": [],
+      "depends_on": [
+        "SLATE-008"
+      ],
       "unlocks": [
         "SLATE-002",
         "SLATE-003",
@@ -543,7 +545,7 @@
         "release"
       ],
       "priority": "P1",
-      "rank": 2,
+      "rank": 3,
       "status": "backlog",
       "depends_on": [
         "SLATE-001"
@@ -598,7 +600,7 @@
         "release"
       ],
       "priority": "P2",
-      "rank": 3,
+      "rank": 4,
       "status": "review",
       "claimed_by": {
         "by": "feat/0.6.0",
@@ -707,7 +709,7 @@
         "release"
       ],
       "priority": "P1",
-      "rank": 4,
+      "rank": 5,
       "status": "review",
       "claimed_by": {
         "by": "feat/0.6.0",
@@ -826,7 +828,7 @@
         "docs"
       ],
       "priority": "P1",
-      "rank": 5,
+      "rank": 6,
       "status": "user_testing",
       "claimed_by": {
         "by": "feat/0.6.0",
@@ -940,13 +942,84 @@
         "docs"
       ],
       "priority": "P1",
-      "rank": 6,
-      "status": "backlog",
+      "rank": 7,
+      "status": "user_testing",
+      "claimed_by": {
+        "by": "feat/0.6.0",
+        "since": "2026-12-08 15:28"
+      },
       "depends_on": [],
       "unlocks": [],
       "estimate": "1d",
       "labels": [],
-      "handoff": []
+      "handoff": [
+        {
+          "date": "2026-12-08",
+          "status": "in_progress",
+          "note": "Started on feat/0.6.0 (same PR); a helper agent builds it tests-first with SLATE-007; I review."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "review",
+          "note": "Built tests-first (26 tests in tests/test_jira_types.py); full suite 1236 on 3.13 and 3.9; read-only jira check/statuses verified on the real SLT project."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "user_testing",
+          "note": "Ready for you to try on SLT: add a Bug type in Jira (Project settings > Issue types), run jira statuses --create, file a bug and move it to Review; add two sub-tasks to an issue and run show."
+        }
+      ],
+      "item_checks": {
+        "acceptance:0": {
+          "date": "2026-12-08",
+          "evidence": "tests/test_jira_types.py (fake Jira); jira check on real SLT for the team-managed steps"
+        },
+        "acceptance:1": {
+          "date": "2026-12-08",
+          "evidence": "tests/test_jira_types.py (fake Jira); jira check on real SLT for the team-managed steps"
+        },
+        "acceptance:2": {
+          "date": "2026-12-08",
+          "evidence": "tests/test_jira_types.py (fake Jira); jira check on real SLT for the team-managed steps"
+        },
+        "acceptance:3": {
+          "date": "2026-12-08",
+          "evidence": "tests/test_jira_types.py (fake Jira); jira check on real SLT for the team-managed steps"
+        },
+        "acceptance:4": {
+          "date": "2026-12-08",
+          "evidence": "tests/test_jira_types.py (fake Jira); jira check on real SLT for the team-managed steps"
+        },
+        "test:0": {
+          "date": "2026-12-08",
+          "evidence": "test_jira_check_names_a_missing_bug_type_with_the_team_managed_steps_and_changes_nothing; real SLT jira check"
+        },
+        "test:1": {
+          "date": "2026-12-08",
+          "evidence": "test_a_jira_admins_statuses_create_adds_the_bug_type_to_a_company_managed_project"
+        },
+        "test:2": {
+          "date": "2026-12-08",
+          "evidence": "test_a_bug_type_added_later_gets_slates_columns_in_its_own_workflow_only"
+        },
+        "test:3": {
+          "date": "2026-12-08",
+          "evidence": "test_jira_issue_types_bug_defect_files_a_bug_ticket_as_defect"
+        }
+      },
+      "commits": [
+        {
+          "sha": "82eed64ece9fffa6049f25aa990d130560ab89ab",
+          "date": "2026-12-08",
+          "message": "SLATE-006, SLATE-007: Jira issue types (Bug and any label) and read-only sub-tasks",
+          "branch": "feat/0.6.0"
+        }
+      ],
+      "pr": {
+        "url": "https://github.com/Zidane786/slate/pull/12",
+        "number": 12,
+        "state": "draft"
+      }
     },
     {
       "id": "SLATE-007",
@@ -983,13 +1056,165 @@
         "docs"
       ],
       "priority": "P2",
-      "rank": 7,
-      "status": "backlog",
+      "rank": 8,
+      "status": "user_testing",
+      "claimed_by": {
+        "by": "feat/0.6.0",
+        "since": "2026-12-08 15:28"
+      },
       "depends_on": [],
       "unlocks": [],
       "estimate": "0.5d",
       "labels": [],
-      "handoff": []
+      "handoff": [
+        {
+          "date": "2026-12-08",
+          "status": "in_progress",
+          "note": "Started on feat/0.6.0 (same PR) together with SLATE-006; read only, as the user decided."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "review",
+          "note": "Built tests-first (26 tests in tests/test_jira_types.py); full suite 1236 on 3.13 and 3.9; read-only jira check/statuses verified on the real SLT project."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "user_testing",
+          "note": "Ready for you to try on SLT: add a Bug type in Jira (Project settings > Issue types), run jira statuses --create, file a bug and move it to Review; add two sub-tasks to an issue and run show."
+        }
+      ],
+      "item_checks": {
+        "acceptance:0": {
+          "date": "2026-12-08",
+          "evidence": "tests/test_jira_types.py (fake Jira)"
+        },
+        "acceptance:1": {
+          "date": "2026-12-08",
+          "evidence": "tests/test_jira_types.py (fake Jira)"
+        },
+        "acceptance:2": {
+          "date": "2026-12-08",
+          "evidence": "tests/test_jira_types.py (fake Jira)"
+        },
+        "test:0": {
+          "date": "2026-12-08",
+          "evidence": "test_show_lists_a_tickets_two_jira_subtasks_with_status_and_assignee"
+        },
+        "test:1": {
+          "date": "2026-12-08",
+          "evidence": "test_doctor_and_adopt_never_list_subtasks"
+        },
+        "test:2": {
+          "date": "2026-12-08",
+          "evidence": "test_changing_a_ticket_with_subtasks_writes_no_subtask"
+        }
+      },
+      "commits": [
+        {
+          "sha": "82eed64ece9fffa6049f25aa990d130560ab89ab",
+          "date": "2026-12-08",
+          "message": "SLATE-006, SLATE-007: Jira issue types (Bug and any label) and read-only sub-tasks",
+          "branch": "feat/0.6.0"
+        }
+      ],
+      "pr": {
+        "url": "https://github.com/Zidane786/slate/pull/12",
+        "number": 12,
+        "state": "draft"
+      }
+    },
+    {
+      "id": "SLATE-008",
+      "title": "Board page follows the board to and from Jira, and keeps its port",
+      "summary": "After jira connect the board page kept showing the old local board, and a restarted board page sometimes moved to another port for a minute. Both found in the real-Jira test.",
+      "story": "Zidane connects his board to Jira with the board page open. The page should switch to the Jira board at once; instead it kept the old local board until he restarted it, and the restart then moved to port 8060 although 8059 was free.",
+      "description": "serve --ensure reuses a running server that was started for the other storage (local before connect, Jira before disconnect): it should notice and restart it (jira connect/disconnect restart a running server). The free-port test (can_bind) binds without SO_REUSEADDR while the real server uses it, so recently closed connections make a free port look taken on macOS and Linux; the test must use the same socket options as the server (Windows keeps its own rule).",
+      "acceptance": [
+        "After jira connect or jira disconnect, a running board page serves the board from its new place without a manual restart",
+        "serve --ensure restarts a running server that serves the other storage",
+        "A restarted board page gets its usual port when nothing is listening on it"
+      ],
+      "test_scenarios": [
+        "When a server started on a local board is running and the board is connected to Jira, then the page serves the Jira board",
+        "When serve --ensure finds a server for the other storage, then it restarts it on the same port",
+        "When the board port only has closed connections left, then can_bind says it is free"
+      ],
+      "phase": "TEAM",
+      "areas": [
+        "board"
+      ],
+      "priority": "P1",
+      "rank": 1,
+      "status": "backlog",
+      "depends_on": [],
+      "unlocks": [
+        "SLATE-001"
+      ],
+      "estimate": "0.5d",
+      "labels": [
+        "bug",
+        "fixes-SLATE-001"
+      ],
+      "handoff": [
+        {
+          "date": "2026-12-08",
+          "status": "backlog",
+          "note": "Also from the real-Jira run: the guard hook refused one command that restarted serve and fetched http://127.0.0.1:8059/tickets.json with curl in the same line (each part alone was allowed). Reading the board over HTTP must never be blocked; fix it here with a test."
+        }
+      ]
+    },
+    {
+      "id": "SLATE-009",
+      "title": "Everyone on the team list, matched to their Jira account",
+      "summary": "Setting up or upgrading Slate asks for the whole team. Anyone left out can add themselves in one step, and on a Jira board every team member is checked against a real Jira account, by email.",
+      "story": "Zidane sets Slate up and lists Priya and Sam with their roles and emails; Slate checks each email finds one Jira user. Later Leila joins and nobody added her: her first /slate:work sees she isn't on the list and offers 'Add you as Leila Khan (your Jira login), role?'. From then on 'me' and her tickets are matched to her by her login email.",
+      "description": "Today /slate:init asks about the team only when the board is in Jira or teammates are mentioned; upgrade asks once. Now: init always asks (one person is a fine answer), upgrade to 0.6+ asks too. add-member me adds the person running it: on a Jira board their Jira name and login email, on a local board git's user.name and user.email. On a Jira board add-member (and edit-member --email) checks the email or name finds exactly one Jira user who can be assigned in the project, and refuses with who matched otherwise. Who 'me' is: on a Jira board the signed-in Jira user, matched to a team member by login email first, then name; on a local board git's user.email, then user.name. /slate:work and /slate:status offer 'add yourself' when the team list exists and the person isn't on it. Changing the team list on a Jira board still needs Administer projects; otherwise Slate names the admin to ask.",
+      "acceptance": [
+        "/slate:init always asks who is on the team (name, role, email), and /slate:upgrade to 0.6.0 asks when the team list is empty",
+        "add-member me adds the person running it with their Jira name and login email (Jira board) or git name and email (local board)",
+        "On a Jira board, add-member and edit-member --email refuse an email or name that doesn't match exactly one assignable Jira user, saying who matched",
+        "'me' is matched to a team member by email first, then name, on both kinds of board",
+        "/slate:work and /slate:status offer to add the person when the team list exists and they aren't on it"
+      ],
+      "test_scenarios": [
+        "When add-member me runs on a Jira board, then the member has the signed-in user's Jira name and login email",
+        "When add-member me runs on a local board, then the member has git's user.name and user.email",
+        "When add-member gives an email no Jira user in the project has, then it is refused with ask the user and nothing is saved",
+        "When the team list has the login email under another name, then next --mine and assign --to me find that member",
+        "When the init and work skills are read, then init always asks about the team and work offers add-member me"
+      ],
+      "user_tests": [
+        {
+          "title": "Add yourself",
+          "setup": "The SLT test project connected to Slate, the team list without you.",
+          "steps": [
+            "Run /slate:work in Claude Code",
+            "Answer yes when it offers to add you, with a role"
+          ],
+          "expect": "members lists you with your Jira name and login email, and next --mine shows your tickets.",
+          "required": true
+        }
+      ],
+      "phase": "TEAM",
+      "areas": [
+        "board",
+        "skills",
+        "docs"
+      ],
+      "priority": "P1",
+      "rank": 9,
+      "status": "backlog",
+      "depends_on": [],
+      "unlocks": [],
+      "estimate": "1d",
+      "labels": [],
+      "handoff": [
+        {
+          "date": "2026-12-08",
+          "status": "backlog",
+          "note": "Decided with the user: after sign-in Slate adds the person itself. It reads their Jira name and login email (whoami), asks only their role (or skip), and runs add-member me --role ROLE; no typing of name or email. Without Administer projects it prints the exact add-member line for a project admin."
+        }
+      ]
     }
   ]
 }
