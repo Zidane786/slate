@@ -550,13 +550,39 @@ Ids stay Slate ids, and a Jira key works wherever an id does.
 python3 kanban/board.py jira login --site https://YOURTEAM.atlassian.net    # each person, own terminal
 python3 kanban/board.py jira connect --site https://YOURTEAM.atlassian.net --project ACME --migrate yes --dry-run
 python3 kanban/board.py jira connect --site https://YOURTEAM.atlassian.net --project ACME --migrate yes
-python3 kanban/board.py jira statuses [--create]      # columns vs Jira statuses
+python3 kanban/board.py jira statuses [--create] [--dry-run]  # columns, issue types and workflows vs Jira
 python3 kanban/board.py jira adopt --all --dry-run     # Jira issues with no Slate data -> drafts
 python3 kanban/board.py jira disconnect --dry-run      # back to kanban/tickets.json
 ```
 
 Each card shows its owner ("owner: Sam"), and a ticket's details say "Owner: Sam" or "Owner: Nobody
 yet", on a local board and a Jira board alike.
+
+**Issue types.** An ordinary ticket is a Story (Task if the project has no Story), a `bug` ticket a
+Bug, a phase an Epic. SLATE.md `Jira issue types: story=Task, bug=Defect, spike=Spike` maps them
+onto the project's own names: `story` = ordinary tickets, `epic` = phases, any other name = tickets
+with that label (the first label that has a type wins; `bug=Bug` is built in). An issue whose type
+is changed in Jira to a mapped type gets that label, and `jira adopt` does the same. A type the
+project lacks is never a failed create: those tickets are filed as the story type until it exists,
+and `jira check` says how to add it:
+
+- *Team-managed:* Jira has no API to add an issue type to a team-managed project, so do it by hand:
+  Project settings > Issue types > Add issue type > Bug. Then run `jira statuses --create`.
+- *Company-managed:* a Jira admin's `jira statuses --create` (or `jira connect`) adds it: it
+  creates the issue type on the site if there is none, and puts it in the project's issue type
+  scheme. Anyone else asks a Jira admin to do that.
+- Or keep filing them as the story type: `Jira issue types: bug=Story`.
+
+In Jira each issue type can have its own workflow, and a type added later starts with Jira's
+default one (To Do, In Progress, Done). `jira statuses` lists every issue type's workflow that
+lacks a Slate column; `--create` adds the columns, each reachable from any status, to those
+workflows only (`--dry-run` says what it would do). Until then, tickets of that type are filed as
+the story type, so they can always reach every column.
+
+**Sub-tasks are read only.** Sub-tasks people add under a ticket's issue in Jira show at the end of
+`show <ID>` (key, title, status, assignee). Slate never creates, edits, moves or links them, never
+stores them in the board, and never makes them tickets: `doctor` and `jira adopt` skip them.
+`show --json` prints the ticket as Slate keeps it, without sub-tasks.
 
 Changes people make in Jira show up on the board. Jira's search catches up a few seconds after a
 change, so `board.py` remembers the issues it changed in the last 10 minutes (only their ids, in
@@ -581,7 +607,8 @@ Do this in Jira, once per team, before `jira connect`:
 
 1. **A Jira Cloud site:** `https://<team>.atlassian.net`. The free plan works. Jira Server and Data
    Center aren't supported.
-2. **A Jira Software project** (Kanban or Scrum template), so it has Story, Bug and Epic.
+2. **A Jira Software project** (Kanban or Scrum template), so it has Story, Bug and Epic. No Bug
+   type? `jira check` says how to add one (see "Issue types" above); until then bugs are Stories.
    - *Team-managed* is easiest: its project admin can add Slate's columns.
    - *Company-managed* shares workflows across projects, so adding columns needs a Jira admin.
      Instead, map each column onto an existing status in SLATE.md

@@ -61,7 +61,10 @@ Use it when: showing the user what comes after the next ticket.
 
 #### `show`
 One ticket in full, plain text: fields, `[x]` ticks with evidence, user-test results, commits,
-PR, claim, history. Flags: `ID`, `--json`.
+PR, claim, history. On a Jira board it ends with the issue's Jira sub-tasks (key, title, status,
+assignee) under "Jira sub-tasks (read only …)": they are managed in Jira, and Slate never changes
+or stores them (no sub-tasks, no extra lines). Flags: `ID`, `--json` (the ticket as Slate keeps
+it, without sub-tasks).
 Use it when: reading a ticket before working, reviewing or answering about it.
 
 #### `status`
@@ -502,7 +505,7 @@ every command and rule works the same. Mapping:
 
 | Slate | Jira |
 |---|---|
-| ticket | issue (Story, Bug for `bug` tickets), title `[ACME-014] Title`, label `slate` and `slate-ACME-014` |
+| ticket | issue (Story, Bug for `bug` tickets, or SLATE.md `Jira issue types:`), title `[ACME-014] Title`, label `slate` and `slate-ACME-014` |
 | summary, story, picture, done when, tests, try it yourself | the issue description (readable in Jira); technical notes folded |
 | everything else (ticks, history, claims, user-test results) | hidden issue property `slate` (Slate's own data) |
 | status (column) | Jira status of the same name (created by `connect` / `statuses --create`, or mapped in SLATE.md `Jira statuses:`) |
@@ -512,6 +515,7 @@ every command and rule works the same. Mapping:
 | handoff notes | comments; comments people write in Jira come back as history notes |
 | commits, PR | issue links (remote links) |
 | `remove` | label `slate-removed`; issues are never deleted |
+| Jira sub-tasks | read only: listed by `show`, never written, stored or turned into tickets (`doctor` and `jira adopt` skip them) |
 
 Ids stay Slate ids (`ACME-014`); a Jira key (`ACME-123`) works anywhere an id does. When Jira and
 the board disagree on a field (title, status, assignee, priority, epic) and the change was made
@@ -557,7 +561,12 @@ with `ask the user:`. `jira check` on a both board checks the login and project 
 suggests `connect`.
 SLATE.md lines (written by `connect`): `Board source: jira`, `Jira site: https://…`, `Jira project:
 KEY`, optional `Jira match: property, key, label, title` (how an issue is paired with a ticket, in
-order), `Jira statuses: review=Code review, …`, `Jira priorities: P0=Blocker, …`.
+order), `Jira statuses: review=Code review, …`, `Jira priorities: P0=Blocker, …`, `Jira issue types:
+story=Task, bug=Defect, spike=Spike` (Jira issue types: `story` for ordinary tickets, `epic` for
+phases, any other name for tickets with that label; the first matching label wins; `bug=Bug` is
+built in). A type the project lacks: those tickets are filed as the story type and `jira check`
+says how to add it; a type changed in Jira to a mapped one (or adopted) gets that label. A line
+that isn't `label=Type, …` is refused with `ask the user:`.
 
 #### `jira`
 Sub-commands:
@@ -570,7 +579,11 @@ Sub-commands:
   team- or company-managed, issue types, permissions (Browse, Create, Edit, Transition, Assign,
   Comment, Schedule), assignable, the columns (and who may add them), whether a Slate board is
   in the project and this clone uses it, and whether you're on the team list. Exit 0 ready, 1
-  something to sort out.
+  something to sort out. A missing Bug type (or any type `Jira issue types:` names) is a `todo`
+  with the steps for the project's kind: team-managed has no API for it, so the clicks (Project
+  settings > Issue types > Add issue type > Bug, then `jira statuses --create`); company-managed,
+  `jira statuses --create` for a Jira admin, else what to ask a Jira admin for. An issue type
+  whose own workflow lacks Slate's columns is a `todo` too.
 - `jira connect --site URL --project KEY --migrate yes|no [--dry-run] [--join]` — move this board
   into the Jira project: creates the missing statuses, epics for phases, one issue per ticket
   (`--migrate yes`) with dependencies as "blocks" links, turns existing Jira issues into drafts,
@@ -579,10 +592,16 @@ Sub-commands:
   only points this clone's SLATE.md at it (`--join --dry-run` previews that). Stopped half-way
   (Jira refused something) → fix what it names and run the same command again: it carries on. Without Jira admin rights it says what to ask an admin.
 - `jira disconnect [--dry-run]` — bring the board back to `kanban/tickets.json` (Jira issues stay).
-- `jira statuses [--create] [--dry-run]` — compare columns with the project's statuses; `--create`
-  adds the missing ones (Jira admin).
+- `jira statuses [--create] [--dry-run]` — compare columns with the project's statuses, issue
+  types and each issue type's own workflow; `--create` adds what's missing (Jira admin; a
+  project admin on team-managed): the statuses; on company-managed, the issue types (created on
+  the site if needed, then added to the project's issue type scheme); and Slate's columns, each
+  reachable from any status, in every issue type's workflow that lacks them (only those
+  workflows are sent). `--dry-run` lists what `--create` would do. `jira connect` does the same
+  setup. Exit 1 while something is missing.
 - `jira adopt KEY… | --all [--as ID] [--dry-run]` — bring Jira issues that have no Slate data onto
   the board as drafts (paired by `Jira match:`; refuses to guess when tags disagree: `--as ID`).
+  Sub-tasks are skipped (`--all`) or refused (by key).
 Use it when: `/slate:init` or `/slate:upgrade` asks where the board lives and the user picks
 Jira (`jira check` after `jira login`, before `connect --dry-run`); a teammate joins a Jira board
 (`/slate:init` runs `jira check` for them); `doctor` reports a `jira-*` problem; teammates

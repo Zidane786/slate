@@ -33,7 +33,9 @@ Agent tools: {{AGENT_TOOLS}}
      other only for what it lacks; kanban/tickets.json stays committed in git either way, and changes made on it
      offline or by people without Jira access reach Jira through the sync.
      Optional Jira lines: `Jira match: property, key, label, title` (how an issue is paired with a ticket, in order),
-     `Jira statuses: review=Code review` (use an existing Jira status for a column), `Jira priorities: P0=Blocker`.
+     `Jira statuses: review=Code review` (use an existing Jira status for a column), `Jira priorities: P0=Blocker`,
+     `Jira issue types: story=Task, bug=Defect, spike=Spike` (the Jira issue type for ordinary tickets, for tickets
+     with a label, and `epic=` for phases; bug=Bug is built in).
      Each person signs in once, in their own terminal: `kanban/board.py jira login`. -->
 
 ## Commands

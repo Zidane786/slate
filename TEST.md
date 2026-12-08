@@ -333,6 +333,31 @@ scopes"). Never paste the token into an agent chat. In the scratch project (afte
       ask a Jira admin (or a `Jira statuses:` mapping).
 - [ ] Company-managed only: after connect, the new statuses show under "Unmapped statuses" in the
       Jira board's column settings. Map them, and the cards appear in Jira's board view.
+- [ ] Team-managed, a project without a Bug type (delete it in Project settings > Issue types, or
+      use a project that never had one): `jira check` shows a `todo` "no 'Bug' issue type … bugs
+      are filed as 'Story' issues until then" with the clicks (Project settings > Issue types > Add
+      issue type > Bug) and `jira statuses --create`. Nothing changes in Jira.
+- [ ] Add the Bug type as it says, then `PY kanban/board.py jira statuses` → "the 'Bug' issue
+      type's workflow lacks Draft, Backlog, …" (exit 1). `jira statuses --create --dry-run` says
+      what it would do and changes nothing; `jira statuses --create` adds them (refresh the Bug
+      workflow in Jira: Slate's columns are there, each reachable from any status; the Story
+      workflow is unchanged). `jira statuses` then ends "ok".
+- [ ] `PY kanban/board.py new --bug --title "Bug check" --summary x --phase <P> --areas <area> --story s
+      --description d --acceptance "It works" --test "When x, then y"`, then `set <ID> in_progress
+      --handoff go` and `set <ID> review --handoff built` → the Jira issue is a **Bug** under the
+      phase's epic, and it is in Review.
+- [ ] Company-managed, as a Jira admin, a project whose issue type scheme has no Bug: `jira statuses
+      --create --dry-run` says it would create (or use) the issue type 'Bug' and add it to the
+      project's issue type scheme; without `--dry-run` the project has Bug afterwards and the next
+      bug ticket is a Bug. As the second account (not a Jira admin) `jira check` names what to ask
+      a Jira admin for.
+- [ ] `Jira issue types: bug=Defect` in SLATE.md on a project without Defect → `jira check` names it;
+      a new bug ticket is a Story. `Jira issue types: bug Defect` → every command refuses with an
+      `ask the user:` line naming the `Jira issue types:` line.
+- [ ] In Jira, add two sub-tasks to a Slate ticket's issue (one assigned, one not) →
+      `show <ID>` ends with "Jira sub-tasks (read only …)" listing both with key, title, status and
+      assignee ("unassigned"). `doctor` and `jira adopt --all --dry-run` don't list them. `set`,
+      `note` and `edit` on that ticket leave the sub-tasks untouched (check their history in Jira).
 - [ ] Second account, its own clone after `git pull`, never signed in: a new agent session shows
       "this board lives in Jira (<KEY>) and you're not signed in yet; run /slate:init". `/slate:init`
       there doesn't re-create the board: it asks for `jira login` in your own terminal, runs

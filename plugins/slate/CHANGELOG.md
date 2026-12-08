@@ -79,6 +79,20 @@ Board schema **3** (unchanged; `meta.members` and a ticket's `owner` are new opt
   not signed in yet; run /slate:init" at session start, and `/slate:init` walks them through the
   API token (made without scopes), `jira login`, `jira check` and the team list.
 - `TEST.md` level 7: a hands-on check against a real Jira Cloud site.
+- Jira issue types: bug tickets become Jira Bugs, and SLATE.md `Jira issue types: story=Task,
+  bug=Defect, spike=Spike` maps ordinary tickets, phases (`epic=`) and labelled tickets onto the
+  project's own type names. A type the project lacks is never a failed create: those tickets are
+  the story type until it exists. `jira check` says how to add a missing type: the clicks in a
+  team-managed project (Jira has no API for it), or `jira statuses --create` for a Jira admin of
+  a company-managed project, which creates the type and adds it to the project's issue type
+  scheme (`jira connect` does too). An issue whose type is changed in Jira to a mapped type gets
+  that label.
+- Every issue type's own workflow gets Slate's columns: `jira statuses` lists the workflows that
+  lack them, and `--create` (or `connect`) adds them, each reachable from any status, to those
+  workflows only. A Bug type added later can use every column.
+- Jira sub-tasks, read only: `show <ID>` lists the ticket's sub-tasks (key, title, status,
+  assignee). Slate never creates, edits, moves or stores them, and `doctor` and `jira adopt` no
+  longer treat them as issues missing from the board.
 
 ### Changed
 

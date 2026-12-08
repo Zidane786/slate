@@ -304,7 +304,10 @@ no merge driver and no `/slate:sync`. When a token expires, run `jira login` aga
 
 The board also knows who is on the team (`add-member "Priya" --role "game developer"`), so
 `/slate:plan` can suggest who owns each ticket, and `assign ACME-014 --to Priya` sets the owner
-(on a Jira board, the issue's assignee). `next --mine` shows only your tickets. Your Jira token
+(on a Jira board, the issue's assignee). `next --mine` shows only your tickets. On a Jira board a
+bug ticket is a Jira Bug (`jira check` says how to add the Bug type if the project has none, and
+SLATE.md `Jira issue types:` maps other names), and `show ACME-014` lists the sub-tasks people
+added in Jira, read only. Your Jira token
 stays in `~/.slate/credentials.json` on your machine, and the plugin stops agents from reading
 it.
 

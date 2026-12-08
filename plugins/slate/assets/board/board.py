@@ -2078,10 +2078,18 @@ def cmd_export(a: argparse.Namespace) -> int:
 def cmd_show(a: argparse.Namespace) -> int:
     doc = read_board()
     t = find(doc, a.id)
-    if a.json:
+    if a.json:  # the ticket as Slate keeps it: Jira sub-tasks are never part of it
         print(json.dumps(t, indent=2, ensure_ascii=False))
-    else:
-        print(show_text(doc, t))
+        return 0
+    print(show_text(doc, t))
+    subs = STORE.subtasks(t["id"]) if STORE is not None else []
+    if subs:
+        print("\nJira sub-tasks (read only: managed in Jira, Slate never changes them)")
+        for i in subs:
+            f = as_dict(i.get("fields"))
+            who = as_dict(f.get("assignee")).get("displayName") or "unassigned"
+            print(f"  {i.get('key')}  {f.get('summary') or ''}  ·  {as_dict(f.get('status')).get('name') or '?'}"
+                  f"  ·  {who}")
     return 0
 
 
@@ -7300,7 +7308,7 @@ def cmd_assign(a: argparse.Namespace) -> int:
 BOARD_SOURCES = ("local", "jira", "both")
 BOARD_PRIMARIES = ("jira", "local")  # Board source: both -> which board is the main one
 SETTING_KEYS = ("Board source", "Board primary", "Jira site", "Jira project", "Jira match", "Jira sync",
-                "Jira statuses", "Jira priorities")
+                "Jira statuses", "Jira priorities", "Jira issue types")
 JIRA_MATCH_WAYS = ("property", "key", "label", "title")
 JIRA_STATUS_NAMES = {"draft": "Draft", "backlog": "Backlog", "ready": "Ready", "in_progress": "In Progress",
                      "review": "Review", "user_testing": "User testing", "merge_ready": "Waiting for merge",
@@ -7400,6 +7408,43 @@ def jira_match_order(text: Optional[str]) -> List[str]:
         raise Refused(f"SLATE.md Jira match: '{bad[0]}' isn't one of {', '.join(JIRA_MATCH_WAYS)}",
                       fix=[ASK + "fix the `Jira match:` line in SLATE.md, e.g. `Jira match: property, key, label, title`"])
     return ways or list(JIRA_MATCH_WAYS)
+
+
+def jira_issue_type_map(text: Optional[str]) -> Dict[str, Any]:
+    """SLATE.md `Jira issue types: story=Task, epic=Initiative, bug=Defect, spike=Spike` -> the Jira issue type for
+    ordinary tickets (story), for phases (epic) and for tickets with a label, in the line's order. The built-in
+    `bug=Bug` comes first unless the line names bug. None = Slate's own choice (Story, else Task; Epic)."""
+    out: Dict[str, Any] = {"story": None, "epic": None, "labels": []}
+    seen: Set[str] = set()
+    labels: List[Tuple[str, str]] = []
+    for part in [x.strip() for x in (text or "").split(",")]:
+        if not part:
+            continue
+        key, sep, name = (x.strip() for x in part.partition("="))
+        why = ("isn't `label=Jira issue type`" if not sep or not key or not name
+               else "the label has a space, `=` or `,` in it" if not re.match(r"^[^\s=,]+$", key)
+               else "a Jira issue type name is at most 60 characters" if len(name) > 60
+               else f"'{key}' is named twice" if key.lower() in seen else "")
+        if why:
+            raise Refused(f"SLATE.md Jira issue types: '{part}': {why}",
+                          fix=[ASK + "which Jira issue type should each kind of ticket be? Fix the `Jira issue types:` "
+                                     "line in SLATE.md, e.g. `Jira issue types: story=Story, bug=Bug, spike=Spike` "
+                                     "(story = ordinary tickets, epic = phases, any other name = tickets with that label)"])
+        seen.add(key.lower())
+        if key.lower() in ("story", "epic"):
+            out[key.lower()] = name
+        else:
+            labels.append((key, name))
+    if "bug" not in seen:
+        labels.insert(0, ("bug", "Bug"))
+    out["labels"] = labels
+    return out
+
+
+def is_subtask(iss: Dict[str, Any]) -> bool:
+    """A Jira sub-task: shown read-only inside its parent ticket (show), never a ticket of its own."""
+    it = as_dict(as_dict(iss.get("fields")).get("issuetype"))
+    return it.get("subtask") is True or it.get("hierarchyLevel") == -1
 
 
 def set_slate_md_settings(values: Dict[str, str]) -> None:
@@ -8022,6 +8067,7 @@ class JiraStore:
         self.match = jira_match_order(settings.get("jira match"))
         self.status_over = parse_pairs(settings.get("jira statuses"))
         self.prio_over = parse_pairs(settings.get("jira priorities"))
+        self.type_map = jira_issue_type_map(settings.get("jira issue types"))
         self._client: Optional[JiraClient] = None
         self._me: Optional[Dict[str, Any]] = None
         self.default_owner = True   # off while `jira connect` moves existing tickets (they keep their owners)
@@ -8039,6 +8085,7 @@ class JiraStore:
         self.accounts: Dict[str, Dict[str, Any]] = {}
         self._project: Optional[Dict[str, Any]] = None
         self._statuses: Optional[Dict[str, Dict[str, Any]]] = None
+        self._type_statuses: Dict[str, Set[str]] = {}
 
     # -- connection
     def client(self) -> JiraClient:
@@ -8077,24 +8124,93 @@ class JiraStore:
             self._project = p
         return self._project
 
-    def issue_types(self) -> Dict[str, Optional[str]]:
+    def issue_types(self) -> Dict[str, Any]:
+        """The Jira issue types Slate uses in this project: story (ordinary tickets), epic (phases, or None), bug,
+        labels [(label, type used, type wanted)] and missing [(kind, wanted name)]: a type SLATE.md `Jira issue types:`
+        (or the built-in bug=Bug) asks for that the project doesn't have. Its tickets use the story type meanwhile."""
         names = [t.get("name") for t in (self.project_info().get("issueTypes") or [])
-                 if isinstance(t, dict) and not t.get("subtask")]
-        story = next((n for n in ("Story", "Task") if n in names), names[0] if names else "Task")
-        return {"story": story, "bug": "Bug" if "Bug" in names else story, "epic": "Epic" if "Epic" in names else None}
+                 if isinstance(t, dict) and not t.get("subtask") and isinstance(t.get("name"), str)]
+        have = {n.lower(): n for n in names}
+        missing: List[Tuple[str, str]] = []
+        want = self.type_map["story"]
+        story = have.get(want.lower()) if want else None
+        if want and not story:
+            missing.append(("story", want))
+        story = story or next((n for n in ("Story", "Task") if n in names), names[0] if names else "Task")
+        want = self.type_map["epic"]
+        epic = have.get(want.lower()) if want else None
+        if want and not epic:
+            missing.append(("epic", want))
+        epic = epic or ("Epic" if "Epic" in names else None)
+        labels: List[Tuple[str, str, str]] = []
+        for label, name in self.type_map["labels"]:
+            got = have.get(name.lower())
+            if not got and (label, name) not in missing:
+                missing.append((label, name))
+            labels.append((label, got or story, name))
+        bug = next((used for label, used, _ in labels if label.lower() == "bug"), story)
+        return {"story": story, "bug": bug, "epic": epic, "labels": labels, "missing": missing}
+
+    def type_for(self, doc: Dict[str, Any], t: Dict[str, Any]) -> str:
+        """The issue type a new ticket is created as: its first label with a type (SLATE.md `Jira issue types:`,
+        bug=Bug built in), else the story type; also the story type while that type's workflow lacks a Slate column
+        (`jira statuses --create` adds them), so a new issue can always reach its column."""
+        types = self.issue_types()
+        mine = {x.lower() for x in (t.get("labels") or []) if isinstance(x, str)}
+        name = next((used for label, used, _ in types["labels"] if label.lower() in mine), types["story"])
+        if name != types["story"] and self.type_lacks(doc, name):
+            return types["story"]
+        return name
+
+    def label_for_type(self, name: Optional[str]) -> Optional[str]:
+        """The ticket label an issue of this Jira type gets (reading back, adopting): a label mapped to it, unless
+        it is the type ordinary tickets use."""
+        if not name or name.lower() == (self.type_map["story"] or "Story").lower():
+            return None
+        return next((label for label, want in self.type_map["labels"] if want.lower() == name.lower()), None)
 
     def project_statuses(self, fresh: bool = False) -> Dict[str, Dict[str, Any]]:
-        """Jira status name (lower case) -> {id, name, category} for every status the project's issue types use."""
+        """Jira status name (lower case) -> {id, name, category} for every status the project's issue types use.
+        Also keeps each (non-sub-task) issue type's own statuses: type_statuses()."""
         if self._statuses is None or fresh:
             out: Dict[str, Dict[str, Any]] = {}
+            per_type: Dict[str, Set[str]] = {}
             data = self.client().call("GET", f"/rest/api/3/project/{urllib.parse.quote(self.project)}/statuses") or []
             for it in data if isinstance(data, list) else []:
-                for s in (it.get("statuses") or []) if isinstance(it, dict) else []:
+                if not isinstance(it, dict):
+                    continue
+                mine: Set[str] = set()
+                for s in as_list(it.get("statuses")):
                     if isinstance(s, dict) and isinstance(s.get("name"), str):
                         out[s["name"].lower()] = {"id": s.get("id"), "name": s["name"],
                                                   "category": (s.get("statusCategory") or {}).get("key")}
+                        mine.add(s["name"].lower())
+                if isinstance(it.get("name"), str) and it.get("subtask") is not True:
+                    per_type[it["name"]] = mine
             self._statuses = out
+            self._type_statuses = per_type
         return self._statuses
+
+    def type_statuses(self) -> Dict[str, Set[str]]:
+        """Issue type name -> the statuses (lower case) its own workflow has, for every non-sub-task type."""
+        self.project_statuses()
+        return self._type_statuses
+
+    def type_lacks(self, doc: Dict[str, Any], name: str) -> List[str]:
+        """Slate's columns the workflow of this issue type lacks (by Jira status name)."""
+        have = self.type_statuses().get(name)
+        if have is None:
+            return []
+        return [n for n in (self.status_name(doc, s) for s in statuses_of(doc)) if n.lower() not in have]
+
+    def subtasks(self, tid: str) -> List[Dict[str, Any]]:
+        """The ticket's Jira sub-tasks (read only: one search; nothing is stored or written)."""
+        key = (self.info.get(tid) or {}).get("key")
+        if not key:
+            return []
+        found = self.client().search(f'parent = "{key}"', ["summary", "status", "assignee", "issuetype"])
+        subs = [i for i in found if is_subtask(i)]
+        return sorted(subs, key=lambda i: (len(i.get("key", "")), i.get("key", "")))
 
     def status_name(self, doc: Dict[str, Any], status: str) -> str:
         return jira_status_name(doc, status, self.status_over)
@@ -8179,7 +8295,7 @@ class JiraStore:
         for iss in issues:
             f = iss.get("fields") or {}
             labels = [x for x in (f.get("labels") or []) if isinstance(x, str)]
-            if JIRA_PHASE in labels:
+            if JIRA_PHASE in labels or is_subtask(iss):
                 continue
             data = prop_join(issue_props(iss), JIRA_PROP)
             if not (isinstance(data, dict) and isinstance(data.get("ticket"), dict)
@@ -8191,6 +8307,7 @@ class JiraStore:
                     "links": f.get("issuelinks") or [], "removed": bool(data.get("removed"))}
             info["pending"] = bool(data.get("pending"))
             info["labels"] = labels
+            info["type"] = as_dict(f.get("issuetype")).get("name")
             info["retag"] = self.check_tags(t["id"], iss)
             if data.get("removed"):
                 removed.append({"ticket": t, "removed": data.get("removed_at") or today(),
@@ -8280,6 +8397,11 @@ class JiraStore:
         parent = (f.get("parent") or {}).get("key") if isinstance(f.get("parent"), dict) else None
         if parent != last.get("parent") and parent in epic_phase:
             t["phase"] = epic_phase[parent]
+        tname = as_dict(f.get("issuetype")).get("name")
+        label = self.label_for_type(tname) if tname != last.get("issuetype") else None
+        have = [x for x in (t.get("labels") or []) if isinstance(x, str)]
+        if label and label.lower() not in {x.lower() for x in have}:  # its type was changed in Jira (e.g. to Bug)
+            t["labels"] = have + [label]
         # comments people wrote in Jira become notes in the ticket's history (once each)
         seen = {h.get("jira_comment") for h in (t.get("handoff") or []) if isinstance(h, dict)}
         for cm in ((f.get("comment") or {}).get("comments") or []):
@@ -8504,10 +8626,9 @@ class JiraStore:
     def create_issue(self, doc: Dict[str, Any], t: Dict[str, Any]) -> None:
         if not t.get("owner") and self.default_owner:  # a new Jira ticket is owned by whoever creates it
             ordered_set(t, "owner", self.me()["displayName"])
-        types = self.issue_types()
         fields = self.fields_for(doc, t)
         fields["project"] = {"key": self.project}
-        fields["issuetype"] = {"name": types["bug"] if "bug" in (t.get("labels") or []) else types["story"]}
+        fields["issuetype"] = {"name": self.type_for(doc, t)}
         acc = self.wanted_assignee(t)
         if acc:
             fields["assignee"] = {"accountId": acc}
@@ -8596,7 +8717,9 @@ class JiraStore:
                     "object": {"url": pr["url"], "title": f"Pull request ({pr.get('state', 'open')})"}})
         last = {"summary": fields["summary"], "status": sname, "assignee": acc,
                 "priority": (fields.get("priority") or {}).get("name"),
-                "parent": (fields.get("parent") or {}).get("key")}
+                "parent": (fields.get("parent") or {}).get("key"),
+                "issuetype": (fields.get("issuetype") or {}).get("name") or info.get("type")
+                or info["last"].get("issuetype")}
         self.put_ticket_prop(key, {"ticket": t, "jira_last": last})
         info["last"] = last
         info["pending"] = False
@@ -8790,10 +8913,11 @@ WORKFLOW_TRANSITION_KEYS = ("id", "name", "description", "type", "toStatusRefere
 
 
 def jira_workflow_update(read: Dict[str, Any], add: Sequence[Tuple[str, str, str]]) -> Dict[str, Any]:
-    """The body for POST /rest/api/3/workflows/update: the project's workflows as Jira returned them (each keeps its
-    id, version, statuses and transitions), plus each new status (id, name, category) with a transition to it from
-    any status. The request's top-level `statuses` must list every status the workflows use, old and new; a new
-    status gets a fresh UUID reference (team-managed workflows require one; company-managed ones accept it)."""
+    """The body for POST /rest/api/3/workflows/update: each workflow (as Jira returned it: id, version, statuses and
+    transitions kept) that lacks one of the statuses in `add` (id, name, category), with each missing status and a
+    transition to it from any status. Workflows that lack nothing are left out. The request's top-level `statuses`
+    lists every status the workflows sent use, old and new; a status no workflow had yet gets a fresh UUID reference
+    (team-managed workflows require one; company-managed ones accept it)."""
     tops: List[Dict[str, Any]] = []
     for st in as_list(read.get("statuses")):
         if isinstance(st, dict) and st.get("statusReference"):
@@ -8818,47 +8942,189 @@ def jira_workflow_update(read: Dict[str, Any], add: Sequence[Tuple[str, str, str
         transitions = [{k: v for k, v in t.items() if k in WORKFLOW_TRANSITION_KEYS}
                        for t in as_list(w.get("transitions")) if isinstance(t, dict)]
         have = {st.get("statusReference") for st in statuses}
+        lacking = [(ref, name) for ref, name in dict(new_refs).items() if ref not in have]
+        if not lacking:
+            continue
         used = [int(t["id"]) for t in transitions if str(t.get("id", "")).isdigit()]
         next_id = max(used + [0]) + 1
-        for ref, name in new_refs:
-            if ref in have:
-                continue
+        for ref, name in lacking:
             statuses.append({"statusReference": ref, "properties": {}})
             transitions.append({"id": str(next_id), "name": name, "toStatusReference": ref, "type": "GLOBAL",
                                 "links": [], "properties": {}})
             next_id += 1
         workflows.append({"id": w.get("id"), "version": w.get("version"), "statuses": statuses,
                           "transitions": transitions})
-    return {"statuses": tops, "workflows": workflows}
+    used_refs = {st.get("statusReference") for w in workflows for st in w["statuses"]}
+    return {"statuses": [t for t in tops if t["statusReference"] in used_refs], "workflows": workflows}
 
 
-def jira_create_statuses(store: JiraStore, doc: Dict[str, Any], missing: Sequence[Tuple[str, str]]) -> None:
-    """Create the missing statuses and put them in the project's workflow, reachable from any status (Slate
-    checks its own path rules). Any refusal from Jira -> ask the user to get a Jira admin to do it."""
+JIRA_WORKFLOW_BATCH = 20   # Jira's workflows/update takes at most 20 workflows per request
+JIRA_CATEGORY_OF_KEY = {"new": "TODO", "indeterminate": "IN_PROGRESS", "done": "DONE"}
+
+
+def jira_fill_workflows(store: JiraStore, doc: Dict[str, Any],
+                        made: Sequence[Tuple[str, str, str]] = ()) -> List[str]:
+    """Put every Slate column (a status that exists in Jira) in the workflow of each non-sub-task issue type that
+    lacks it, with a transition to it from any status (Slate checks its own path rules). In Jira each issue type can
+    have its own workflow: a Bug type added later starts with Jira's default one. `made` = statuses just created
+    (id, name, category), in no workflow yet. Only workflows that lack something are sent. Returns their names."""
+    c = store.client()
+    proj = store.project_info()
+    types = [t.get("id") for t in as_list(proj.get("issueTypes")) if isinstance(t, dict) and not t.get("subtask")]
+    read = as_dict(c.call("POST", "/rest/api/3/workflows",
+                          {"projectAndIssueTypes": [{"projectId": proj.get("id"), "issueTypeId": i} for i in types]}))
+    if not as_list(read.get("workflows")):
+        raise Refused("jira: the project's workflow wasn't found")
+    known: Dict[str, Tuple[str, str, str]] = {}
+    for sid, name, cat in made:
+        known[name.lower()] = (sid, name, cat)
+    for st in as_list(read.get("statuses")):
+        if isinstance(st, dict) and st.get("id") and isinstance(st.get("name"), str):
+            known.setdefault(st["name"].lower(), (str(st["id"]), st["name"], st.get("statusCategory") or "IN_PROGRESS"))
+    for low, info in store.project_statuses(fresh=True).items():
+        if info.get("id"):
+            known.setdefault(low, (str(info["id"]), info["name"],
+                                   JIRA_CATEGORY_OF_KEY.get(info.get("category") or "", "IN_PROGRESS")))
+    add = [known[n.lower()] for n in (store.status_name(doc, s) for s in statuses_of(doc)) if n.lower() in known]
+    flows_read = [w for w in as_list(read.get("workflows")) if isinstance(w, dict)]
+    names = {w.get("id"): w.get("name") for w in flows_read}
+    locked = jira_workflow_update(dict(read, workflows=[w for w in flows_read if w.get("isEditable") is False]), add)
+    body = jira_workflow_update(dict(read, workflows=[w for w in flows_read if w.get("isEditable") is not False]), add)
+    flows = body["workflows"]
+    for i in range(0, len(flows), JIRA_WORKFLOW_BATCH):
+        part = flows[i:i + JIRA_WORKFLOW_BATCH]
+        refs = {st.get("statusReference") for w in part for st in w["statuses"]}
+        c.call("POST", "/rest/api/3/workflows/update",
+               {"statuses": [t for t in body["statuses"] if t["statusReference"] in refs], "workflows": part})
+    store._statuses = None
+    if locked["workflows"]:  # e.g. Jira's read-only system workflow, given to a type the workflow scheme doesn't map
+        raise Refused(f"jira: the workflow(s) {', '.join(str(names.get(w['id']) or w['id']) for w in locked['workflows'])} "
+                      "lack Slate's columns and Jira doesn't let anyone edit them; an admin gives those issue types "
+                      "an editable workflow (a copy of the project's) in the project's workflow scheme")
+    return [str(names.get(w["id"]) or w["id"]) for w in flows]
+
+
+def jira_create_statuses(store: JiraStore, doc: Dict[str, Any], missing: Sequence[Tuple[str, str]]) -> List[str]:
+    """Create the missing statuses (if any) and put every Slate column in each issue type's workflow that lacks it,
+    reachable from any status (Slate checks its own path rules). Returns the workflows changed. Any refusal from
+    Jira -> ask the user to get a Jira admin to do it."""
     c = store.client()
     proj = store.project_info()
     team = proj.get("style") == "next-gen"
     scope = {"type": "PROJECT", "project": {"id": proj.get("id")}} if team else {"type": "GLOBAL"}
     cats = {name.lower(): JIRA_CATEGORY.get(role(s) or "", "IN_PROGRESS") for s, name in missing}
     try:
-        made = c.call("POST", "/rest/api/3/statuses", {
-            "scope": scope,
-            "statuses": [{"name": name, "statusCategory": cats[name.lower()],
-                          "description": f"Slate column: {slabel(s)}"} for s, name in missing]}) or []
-        added = [(str(m.get("id")), str(m.get("name")), cats.get(str(m.get("name", "")).lower(), "IN_PROGRESS"))
-                 for m in as_list(made) if isinstance(m, dict) and m.get("id")]
-        if len(added) != len(missing):
-            raise Refused(f"jira: {store.site} made {len(added)} of the {len(missing)} statuses asked for")
-        types = [t.get("id") for t in (proj.get("issueTypes") or []) if isinstance(t, dict) and not t.get("subtask")]
-        read = as_dict(c.call("POST", "/rest/api/3/workflows",
-                              {"projectAndIssueTypes": [{"projectId": proj.get("id"), "issueTypeId": i} for i in types]}))
-        if not as_list(read.get("workflows")):
-            raise Refused("jira: the project's workflow wasn't found")
-        c.call("POST", "/rest/api/3/workflows/update", jira_workflow_update(read, added))
+        added: List[Tuple[str, str, str]] = []
+        if missing:
+            made = c.call("POST", "/rest/api/3/statuses", {
+                "scope": scope,
+                "statuses": [{"name": name, "statusCategory": cats[name.lower()],
+                              "description": f"Slate column: {slabel(s)}"} for s, name in missing]}) or []
+            added = [(str(m.get("id")), str(m.get("name")), cats.get(str(m.get("name", "")).lower(), "IN_PROGRESS"))
+                     for m in as_list(made) if isinstance(m, dict) and m.get("id")]
+            if len(added) != len(missing):
+                raise Refused(f"jira: {store.site} made {len(added)} of the {len(missing)} statuses asked for")
+        changed = jira_fill_workflows(store, doc, added)
     except Refused as e:
+        lacking = list(missing) or [(s, store.status_name(doc, s)) for s in statuses_of(doc)]
         raise Refused(f"jira: couldn't add Slate's columns to {store.project} ({e.message})",
-                      fix=[ASK + jira_admin_steps(store, doc, missing),
+                      fix=[ASK + jira_admin_steps(store, doc, lacking),
                            f"{CMD} jira statuses --dry-run   (check again afterwards)"])
+    store._statuses = None
+    return changed
+
+
+def jira_type_gaps(store: JiraStore, doc: Dict[str, Any]) -> List[Tuple[str, List[str]]]:
+    """Non-sub-task issue types whose own workflow lacks Slate columns that the project already has elsewhere:
+    [(type name, [Jira status names])]. Columns missing everywhere are jira_missing_statuses' business."""
+    have = store.project_statuses()
+    want = [store.status_name(doc, s) for s in statuses_of(doc)]
+    out = []
+    for name, mine in store.type_statuses().items():
+        lack = [n for n in want if n.lower() in have and n.lower() not in mine]
+        if lack:
+            out.append((name, lack))
+    return out
+
+
+def jira_type_kind(kind: str) -> str:
+    return "tickets" if kind == "story" else "bugs" if kind.lower() == "bug" else f"'{kind}' tickets"
+
+
+def jira_type_problems(store: JiraStore, perms: Dict[str, bool]) -> List[Tuple[str, str, str, List[str]]]:
+    """Each issue type Slate wants (SLATE.md `Jira issue types:`, bug=Bug built in) that the project lacks, as
+    (kind, type name, what it means, what to do) for the project's kind and this person's rights. Epic is left out:
+    an epic-level type is part of the project's template, and Slate keeps phases without one."""
+    types = store.issue_types()
+    team = store.project_info().get("style") == "next-gen"
+    story = types["story"]
+    out = []
+    for kind, name in types["missing"]:
+        if kind == "epic":
+            continue
+        line = "" if (kind, name) == ("bug", "Bug") else f" (SLATE.md `Jira issue types: {kind}={name}`)"
+        msg = (f"no '{name}' issue type in {store.project}{line}: {jira_type_kind(kind)} are filed as '{story}' "
+               "issues until then")
+        other = (f"or keep filing them as '{story}': put `{kind}={story}` on SLATE.md's `Jira issue types:` line"
+                 if kind != "story" else "or take `story=` off SLATE.md's `Jira issue types:` line")
+        if team:  # Jira has no REST API that adds an issue type to a team-managed project
+            fixes = [ASK + f"in Jira, open project {store.project}, then Project settings > Issue types > Add issue "
+                           f"type > {name} (an admin of {store.project} can), then run {CMD} jira statuses --create "
+                           f"so Slate's columns reach the new type's workflow; {other}"]
+        elif perms.get("ADMINISTER"):
+            fixes = [f"{CMD} jira statuses --create   (you may: it adds the issue type '{name}' to {store.project} "
+                     "and Slate's columns to its workflow)"]
+        else:
+            fixes = [ASK + f"ask a Jira admin to add the issue type '{name}' to project {store.project}'s issue type "
+                           "scheme (Jira settings > Issues > Issue types to create it, then Issue type schemes), then "
+                           f"run {CMD} jira statuses --create; {other}"]
+        out.append((kind, name, msg, fixes))
+    return out
+
+
+def jira_type_plan(store: JiraStore, names: Sequence[str]) -> List[Tuple[str, Optional[str], Optional[str]]]:
+    """Company-managed, Jira admin: for each missing type, (name, id of a global type with that name or None = create
+    it, the project's issue type scheme id to add it to, or None when the project uses the default scheme, which
+    has every type). Read-only."""
+    c = store.client()
+    proj = store.project_info()
+    site = {str(t.get("name", "")).lower(): str(t.get("id")) for t in as_list(c.call("GET", "/rest/api/3/issuetype"))
+            if isinstance(t, dict) and t.get("id") and not t.get("scope") and not t.get("subtask")}
+    r = as_dict(c.call("GET", "/rest/api/3/issuetypescheme/project", query={"projectId": proj.get("id")}))
+    scheme = next((as_dict(v.get("issueTypeScheme")) for v in as_list(r.get("values"))
+                   if isinstance(v, dict) and str(proj.get("id")) in [str(x) for x in as_list(v.get("projectIds"))]),
+                  {})
+    if not scheme.get("id"):
+        raise Refused(f"jira: {store.site} didn't say which issue type scheme project {store.project} uses")
+    to = None if scheme.get("isDefault") is True else str(scheme["id"])
+    return [(n, site.get(n.lower()), to) for n in names]
+
+
+def jira_add_types(store: JiraStore, names: Sequence[str]) -> None:
+    """Company-managed, Jira admin: make each issue type exist on the site (POST /rest/api/3/issuetype, a standard
+    type) and be in the project's issue type scheme (PUT /rest/api/3/issuetypescheme/{id}/issuetype)."""
+    c = store.client()
+    try:
+        plan = jira_type_plan(store, names)
+        ids: List[str] = []
+        for name, tid, _ in plan:
+            if not tid:
+                made = as_dict(c.call("POST", "/rest/api/3/issuetype",
+                                      {"name": name, "hierarchyLevel": 0,
+                                       "description": "Slate tickets of this kind (SLATE.md Jira issue types)"}))
+                tid = str(made.get("id") or "")
+                if not tid:
+                    raise Refused(f"jira: {store.site} didn't say which issue type it created for '{name}'")
+            ids.append(tid)
+        scheme = plan[0][2] if plan else None
+        if scheme and ids:
+            c.call("PUT", f"/rest/api/3/issuetypescheme/{urllib.parse.quote(scheme)}/issuetype", {"issueTypeIds": ids})
+    except Refused as e:
+        raise Refused(f"jira: couldn't add the issue type(s) {', '.join(names)} to {store.project} ({e.message})",
+                      fix=[ASK + f"ask a Jira admin to add the issue type(s) {', '.join(names)} to project "
+                                 f"{store.project}'s issue type scheme, then run {CMD} jira statuses --create",
+                           f"{CMD} jira check   (check again afterwards)"])
+    store._project = None
     store._statuses = None
 
 
@@ -8929,8 +9195,9 @@ def jira_connect(a: argparse.Namespace) -> int:
     missing = jira_missing_statuses(store, doc)
     have = store.project_statuses()
     reuse = [n for s, n in ((s, store.status_name(doc, s)) for s in statuses_of(doc)) if n.lower() in have]
-    others = [i for i in store.client().search(f'project = "{store.project}"', ["summary", "labels", "status"])
-              if JIRA_LABEL not in ((i.get("fields") or {}).get("labels") or [])]
+    others = [i for i in store.client().search(f'project = "{store.project}"', ["summary", "labels", "status",
+                                                                               "issuetype"])
+              if JIRA_LABEL not in ((i.get("fields") or {}).get("labels") or []) and not is_subtask(i)]
     deps = sum(len(deps_of(t)) for t in tickets_of(doc))
     types = store.issue_types()
     admin = perms.get("ADMINISTER_PROJECTS") or perms.get("ADMINISTER")
@@ -8942,15 +9209,36 @@ def jira_connect(a: argparse.Namespace) -> int:
                                                     else "kept in Slate's data (the project has no Epic type)"))
     print(f"  Tickets: {len(tickets_of(doc))} -> Jira issues ({types['story']}; bugs as {types['bug']})"
           + ("" if migrate or not n_local else f"; {n_local} local ticket(s) NOT moved (--migrate no)"))
+    team = proj.get("style") == "next-gen"
+    problems = jira_type_problems(store, perms)
+    addable = [name for _, name, _, _ in problems if not team and perms.get("ADMINISTER")]
+    if addable:
+        print(f"  Issue types: add {', '.join(addable)} to {store.project} (you may, as a Jira admin)")
+    for _, name, msg, more in problems:
+        if name not in addable:
+            print(f"  Issue types: {msg}")
+            for ln in fix_lines(more, "    "):
+                print(ln)
+    gaps = jira_type_gaps(store, doc)
+    if gaps:
+        print("  Workflows: add Slate's columns to the workflow of " + ", ".join(f"'{t}'" for t, _ in gaps))
     print(f"  Dependencies: {deps} -> 'is blocked by' links")
     print(f"  Issues already in {store.project}: {len(others)} -> Slate drafts (tagged with a Slate id)")
     print("  Then: SLATE.md gets `Board source: jira`, `Jira site:`, `Jira project:`; kanban/tickets.json is "
           "removed (git history keeps it).")
-    col_admin = perms.get("ADMINISTER") or (proj.get("style") == "next-gen" and perms.get("ADMINISTER_PROJECTS"))
+    col_admin = perms.get("ADMINISTER") or (team and perms.get("ADMINISTER_PROJECTS"))
     if missing and not col_admin:
         raise Refused(f"jira connect: {store.project} lacks {len(missing)} of Slate's columns and your account "
                       "can't add them", fix=[ASK + jira_admin_steps(store, doc, missing),
                                              f"{CMD} jira connect --dry-run   (check again afterwards)"])
+    story_gap = next((lack for t, lack in gaps if t == types["story"]), None)
+    if story_gap and not col_admin:  # tickets couldn't reach these columns
+        raise Refused(f"jira connect: the '{types['story']}' issue type's workflow in {store.project} lacks "
+                      f"{', '.join(story_gap)}, and your account can't add them",
+                      fix=[ASK + jira_admin_steps(store, doc, [(s, n) for s, n in
+                                                               ((s, store.status_name(doc, s)) for s in statuses_of(doc))
+                                                               if n in story_gap]),
+                           f"{CMD} jira connect --dry-run   (check again afterwards)"])
     if not admin:
         raise Refused(f"jira connect: connecting keeps the board's settings in project {store.project}, which needs "
                       "'Administer projects' there, and your account doesn't have it",
@@ -8960,7 +9248,9 @@ def jira_connect(a: argparse.Namespace) -> int:
     if a.dry_run:
         print("Preview only, nothing changed.")
         return 0
-    if missing:
+    if addable:
+        jira_add_types(store, addable)
+    if missing or (col_admin and (gaps or addable)):
         jira_create_statuses(store, doc, missing)
     global STORE
     STORE = store  # from here on every write goes to Jira
@@ -9021,7 +9311,7 @@ def jira_adopt_issues(store: JiraStore, keys: Sequence[str], force_id: Optional[
     taken = set(ids) | {x["ticket"]["id"] for x in removed_of(doc)}
     issues = {i.get("key"): i for i in store.client().search(
         f'project = "{store.project}"', ["summary", "labels", "status", "priority", "parent", "assignee", "updated",
-                                          "description"])}
+                                          "description", "issuetype"])}
     out: List[str] = []
     phase_of_epic = {v: k for k, v in (store.board.get("epics") or {}).items()}
     sched = [p["id"] for p in phases_display_order(doc) if not p.get("unscheduled")] or [p["id"] for p in phases_of(doc)]
@@ -9034,6 +9324,13 @@ def jira_adopt_issues(store: JiraStore, keys: Sequence[str], force_id: Optional[
         iss = issues.get(key)
         if iss is None:
             raise Refused(f"jira adopt: no issue {key} in {store.project}", fix=[ASK + f"is {key} the right issue key?"])
+        if is_subtask(iss):
+            parent = as_dict(as_dict(iss.get("fields")).get("parent")).get("key") or "its parent"
+            raise Refused(f"jira adopt: {key} is a Jira sub-task; Slate never makes a sub-task a ticket (it shows "
+                          f"sub-tasks, read only, inside their parent ticket)",
+                          fix=[f"{CMD} show {parent}   (lists its sub-tasks)",
+                               ASK + f"should {key} be a ticket of its own? Then make it a normal issue in Jira "
+                                     f"first, then: {CMD} jira adopt {key}"])
         f = iss.get("fields") or {}
         labels = [x for x in f.get("labels") or [] if isinstance(x, str)]
         if JIRA_PHASE in labels or any(store.info.get(t, {}).get("key") == key for t in store.info):
@@ -9079,6 +9376,9 @@ def jira_adopt_issues(store: JiraStore, keys: Sequence[str], force_id: Optional[
         acc = f.get("assignee") if isinstance(f.get("assignee"), dict) else None
         if acc and acc.get("displayName"):
             t["owner"] = acc["displayName"]
+        label = store.label_for_type(as_dict(f.get("issuetype")).get("name"))
+        if label:  # a Bug (or another mapped type) keeps its kind as a label
+            t["labels"] = [label]
         doc["tickets"].append(canonical(t))
         taken.add(tid)
         store.info[tid] = {"key": key, "updated": f.get("updated"), "last": {}, "links": [], "removed": False,
@@ -9102,8 +9402,8 @@ def jira_adopt(a: argparse.Namespace) -> int:
     if a.as_ and len(keys) != 1:
         raise UsageError("jira adopt: --as goes with exactly one issue key", fix=[f"{CMD} jira adopt KEY --as ID"])
     if a.all:
-        extra = [i.get("key") for i in STORE.client().search(f'project = "{STORE.project}"', ["labels"])
-                 if JIRA_LABEL not in ((i.get("fields") or {}).get("labels") or [])]
+        extra = [i.get("key") for i in STORE.client().search(f'project = "{STORE.project}"', ["labels", "issuetype"])
+                 if JIRA_LABEL not in ((i.get("fields") or {}).get("labels") or []) and not is_subtask(i)]
         keys = list(dict.fromkeys(keys + extra))
     if a.dry_run:
         print(f"Would bring {len(keys)} Jira issue(s) onto the board as drafts: {', '.join(keys) or 'none'}")
@@ -9134,6 +9434,8 @@ def jira_disconnect(a: argparse.Namespace) -> int:
 
 
 def jira_statuses(a: argparse.Namespace) -> int:
+    """Slate's columns, issue types and each issue type's workflow against the Jira project. --create (Jira admin;
+    a project admin on a team-managed project) adds what's missing; --dry-run says what --create would do."""
     store = STORE or jira_store_for(a)
     doc = store.read() if STORE is not None else read_json(TICKETS, "kanban/tickets.json")
     use_roles(doc)
@@ -9145,17 +9447,60 @@ def jira_statuses(a: argparse.Namespace) -> int:
         if not ok:
             missing.append((s, name))
         print(f"  {slabel(s):<20} -> {name:<22} {'ok' if ok else 'MISSING in Jira'}")
-    if not missing:
-        print("ok: every Slate column has a Jira status")
+    gaps = jira_type_gaps(store, doc)
+    for tname, lack in gaps:
+        print(f"  the '{tname}' issue type's workflow lacks {', '.join(lack)}")
+    types = store.issue_types()
+    perms = jira_permissions(store) if types["missing"] else {}
+    problems = jira_type_problems(store, perms)
+    for _, name, msg, _ in problems:
+        print(f"  {msg}")
+    for kind, name in types["missing"]:
+        if kind == "epic":
+            print(f"  note: no '{name}' issue type (SLATE.md `Jira issue types: epic={name}`): phases use "
+                  f"{repr(types['epic']) if types['epic'] else 'no epic'} until it exists")
+    if not missing and not gaps and not problems:
+        print("ok: every Slate column has a Jira status, in every issue type's workflow")
         return 0
+    team = store.project_info().get("style") == "next-gen"
+    addable = [name for _, name, _, _ in problems if not team and perms.get("ADMINISTER")]
     if a.dry_run or not a.create:
-        print(f"{len(missing)} column(s) missing in Jira.")
-        for ln in fix_lines([f"{CMD} jira statuses --create   (needs Jira admin rights)",
-                             ASK + jira_admin_steps(store, doc, missing)]):
+        if a.dry_run:
+            for name, tid, scheme in (jira_type_plan(store, addable) if addable else []):
+                print(f"Would {'create' if not tid else 'use'} the issue type '{name}'"
+                      + (f" and add it to {store.project}'s issue type scheme" if scheme
+                         else " (the project's default issue type scheme has every type)"))
+            if missing:
+                print(f"Would create the status(es) {', '.join(n for _, n in missing)} in {store.project}")
+            if missing or gaps or addable:
+                print("Would add Slate's columns (with a transition from any status) to the workflow of each issue "
+                      "type that lacks them" + (f": {', '.join(t for t, _ in gaps)}" if gaps and not missing else ""))
+        print(f"{len(missing)} column(s) missing in Jira, {len(gaps)} issue type workflow(s) lacking columns, "
+              f"{len(problems)} issue type(s) missing.")
+        fixes = [f"{CMD} jira statuses --create   (needs Jira admin rights)"] if (missing or gaps) and not addable else []
+        if missing:
+            fixes.append(ASK + jira_admin_steps(store, doc, missing))
+        for _, _, _, more in problems:
+            fixes += [f for f in more if f not in fixes]
+        for ln in fix_lines(fixes):
             print(ln)
         return 1
-    jira_create_statuses(store, doc, missing)
-    print(f"Created {len(missing)} status(es) in {store.project}: {', '.join(n for _, n in missing)}")
+    if addable:
+        jira_add_types(store, addable)
+        print(f"Added the issue type(s) {', '.join(addable)} to {store.project}.")
+    missing = jira_missing_statuses(store, doc)
+    changed = jira_create_statuses(store, doc, missing) if missing or jira_type_gaps(store, doc) or addable else []
+    if missing:
+        print(f"Created {len(missing)} status(es) in {store.project}: {', '.join(n for _, n in missing)}")
+    if changed:
+        print(f"Added Slate's columns to the workflow(s): {', '.join(changed)}")
+    left = [x for x in jira_type_problems(store, perms) if x[1] not in addable]
+    if left:
+        for _, _, msg, more in left:
+            print(f"  todo  {msg}")
+            for ln in fix_lines(more, "          "):
+                print(ln)
+        return 1
     return 0
 
 
@@ -9222,15 +9567,21 @@ def jira_check(a: argparse.Namespace) -> int:
         return finish()
     team = proj.get("style") == "next-gen"
     good(f"Project {store.project} ({proj.get('name') or store.project}) is {'team-managed' if team else 'company-managed'}")
-    names = [t.get("name") for t in as_list(proj.get("issueTypes")) if isinstance(t, dict) and not t.get("subtask")]
     types = store.issue_types()
-    shown = ", ".join(n for n in (types["story"], "Bug" if "Bug" in names else None, types["epic"]) if n)
-    good(f"Issue types: {shown}")
-    if types["story"] != "Story":
+    shown = list(dict.fromkeys([types["story"]] + [used for _, used, want in types["labels"] if used == want]
+                               + ([types["epic"]] if types["epic"] else [])))
+    good(f"Issue types: {', '.join(shown)}")
+    if types["story"] != "Story" and not store.type_map["story"]:
         note(f"no Story issue type: tickets become '{types['story']}' issues")
     if not types["epic"]:
         note("no Epic issue type: phases are kept by Slate, without an epic in Jira for each")
+    for kind, name in types["missing"]:
+        if kind == "epic":
+            note(f"no '{name}' issue type (SLATE.md `Jira issue types: epic={name}`): phases use "
+                 f"{repr(types['epic']) if types['epic'] else 'no epic'} until it exists")
     perms = jira_permissions(store)
+    for _, _, msg, more in jira_type_problems(store, perms):
+        bad(msg, more)
     lacking = [label for key, label in JIRA_NEEDED_PERMISSIONS if not perms.get(key)]
     if lacking:
         bad(f"Your account lacks: {', '.join(lacking)}",
@@ -9267,6 +9618,13 @@ def jira_check(a: argparse.Namespace) -> int:
             bad(f"Jira lacks the column(s) {', '.join(n for _, n in missing)}, and adding them needs "
                 f"{'an admin of ' + store.project if team else 'a Jira admin'}",
                 [ASK + jira_admin_steps(store, doc, missing)])
+        for tname, lack in jira_type_gaps(store, doc):
+            later = "" if tname == types["story"] else f"; its tickets are filed as '{types['story']}' until then"
+            bad(f"the '{tname}' issue type's workflow lacks {', '.join(lack)}{later}",
+                [f"{CMD} jira statuses --create   (you may)"] if col_admin else
+                [ASK + f"ask {'an admin of ' + store.project if team else 'a Jira admin'} to add these statuses to the "
+                       f"workflow of the '{tname}' issue type, each reachable from any status, or to run "
+                       f"{CMD} jira statuses --create"])
         if missing and not team:
             note("company-managed: after the columns are added, a board admin maps them on Jira's board "
                  "(Board settings, Columns: they wait under 'Unmapped statuses')")
@@ -9362,8 +9720,8 @@ def jira_doctor(add: Any) -> None:
     for n in STORE.notices:
         add("jira-changed", "tickets", str(n), n.fix)
     try:
-        outside = [i.get("key") for i in STORE.client().search(f'project = "{STORE.project}"', ["labels"])
-                   if JIRA_LABEL not in ((i.get("fields") or {}).get("labels") or [])]
+        outside = [i.get("key") for i in STORE.client().search(f'project = "{STORE.project}"', ["labels", "issuetype"])
+                   if JIRA_LABEL not in ((i.get("fields") or {}).get("labels") or []) and not is_subtask(i)]
     except Refused:
         outside = []
     if outside:

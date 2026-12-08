@@ -34,10 +34,18 @@ class FakeJira:
         self.project_props: Dict[str, Any] = {}
         self.statuses: Dict[str, Dict[str, Any]] = {}     # id -> {id, name, category}
         self.workflow: List[str] = []                     # status ids in the project's workflow
-        self.issue_types = [{"id": "1", "name": "Story", "subtask": False}, {"id": "2", "name": "Bug", "subtask": False},
-                            {"id": "3", "name": "Subtask", "subtask": True}]
+        self.issue_types = [{"id": "1", "name": "Story", "subtask": False, "hierarchyLevel": 0},
+                            {"id": "2", "name": "Bug", "subtask": False, "hierarchyLevel": 0},
+                            {"id": "3", "name": "Subtask", "subtask": True, "hierarchyLevel": -1}]
         if epics:
-            self.issue_types.append({"id": "4", "name": "Epic", "subtask": False})
+            self.issue_types.append({"id": "4", "name": "Epic", "subtask": False, "hierarchyLevel": 1})
+        # Per-issue-type workflows: a type listed here has its own workflow (status ids); every other type uses
+        # self.workflow. A type added later (in Jira or through the API) gets Jira's default workflow, without
+        # Slate's columns. site_types: global issue types on the site that this project's scheme doesn't have.
+        self.type_workflows: Dict[str, List[str]] = {}
+        self.site_types: List[Dict[str, Any]] = []
+        self.scheme_default = True                        # company-managed: the project uses the default scheme
+        self.locked_workflows: set = set()                # workflow ids nobody may edit (Jira's system workflow)
         self.links: Dict[str, Dict[str, Any]] = {}
         self.remote_links: Dict[str, List[Dict[str, Any]]] = {}
         self.ranks: List[Tuple[str, str]] = []
@@ -61,6 +69,7 @@ class FakeJira:
             sid = str(next(self.ids))
             self.statuses[sid] = {"id": sid, "name": name, "category": cat}
             self.workflow.append(sid)
+        self.base_status_ids = list(self.workflow)        # Jira's default workflow: To Do, In Progress, Done
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), self.handler())
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
@@ -98,7 +107,75 @@ class FakeJira:
             ids = [t.get("id") for t in w["transitions"] if t.get("id")]
             if len(ids) != len(set(ids)):
                 bad.append("workflows.transitions: two transitions share an id")
+            have = self.workflow_by_id(w["id"])
+            if have is None:
+                bad.append(f"workflows: no workflow {w['id']}")
+                continue
+            if w["id"] in self.locked_workflows:
+                bad.append(f"workflows: {w['id']} is read-only")
+            ref_ids = {s.get("statusReference"): s.get("id") or s.get("statusReference") for s in tops}
+            kept = {ref_ids.get(s.get("statusReference")) for s in w["statuses"]}
+            dropped = [self.statuses[x]["name"] for x in have if x not in kept]
+            if dropped:  # Jira only removes a status with statusMappings for the issues in it
+                bad.append(f"workflows.statuses: {w['id']} would lose {', '.join(dropped)}")
+        if len(body.get("workflows") or []) > 20:
+            bad.append("workflows: at most 20 per request")
         return bad
+
+    def workflow_by_id(self, wid: Any) -> Optional[List[str]]:
+        if wid == "wf-1":
+            return self.workflow
+        if isinstance(wid, str) and wid.startswith("wf-"):
+            return self.type_workflows.get(wid[3:])
+        return None
+
+    def workflow_id_of(self, type_id: str) -> str:
+        return f"wf-{type_id}" if type_id in self.type_workflows else "wf-1"
+
+    def workflow_of(self, type_id: Optional[str]) -> List[str]:
+        return self.type_workflows.get(type_id or "", self.workflow)
+
+    def issue_workflow(self, iss: Dict[str, Any]) -> List[str]:
+        return self.workflow_of((iss["fields"].get("issuetype") or {}).get("id"))
+
+    def type_named(self, name: str) -> Optional[Dict[str, Any]]:
+        return next((t for t in self.issue_types if t["name"].lower() == (name or "").lower()), None)
+
+    def add_issue_type(self, name: str, subtask: bool = False, own_workflow: bool = True,
+                       in_project: bool = True) -> Dict[str, Any]:
+        """An issue type added later: in the project (with Jira's default workflow), or only on the site."""
+        t = {"id": str(next(self.ids)), "name": name, "subtask": subtask, "hierarchyLevel": -1 if subtask else 0}
+        if in_project:
+            self.issue_types.append(t)
+            if own_workflow:
+                self.type_workflows[t["id"]] = list(self.base_status_ids)
+        else:
+            self.site_types.append(t)
+        return t
+
+    def remove_issue_type(self, name: str) -> None:
+        self.issue_types = [t for t in self.issue_types if t["name"] != name]
+
+    def make_subtask(self, parent: str, summary: str, status: str = "To Do",
+                     assignee: Optional[Dict[str, Any]] = None) -> str:
+        """Someone adds a sub-task under an issue in Jira."""
+        sub = next(t for t in self.issue_types if t.get("subtask"))
+        key = self.make_issue(summary, status=status, issuetype=sub["name"], assignee=assignee)
+        with self.lock:
+            self.issues[key]["fields"]["parent"] = {"key": parent, "id": self.issues[parent]["id"]}
+        return key
+
+    def subtasks_of(self, key: str) -> List[Dict[str, Any]]:
+        return [{"id": i["id"], "key": i["key"], "fields": {k: copy.deepcopy(i["fields"][k])
+                                                             for k in ("summary", "status", "issuetype")}}
+                for i in self.issues.values() if (i["fields"].get("parent") or {}).get("key") == key
+                and (i["fields"].get("issuetype") or {}).get("subtask")]
+
+    def view(self, iss: Dict[str, Any], want: Optional[List[str]] = None) -> Dict[str, Any]:
+        f = {k: copy.deepcopy(v) for k, v in iss["fields"].items() if want is None or k in want}
+        if want is None or "subtasks" in want:
+            f["subtasks"] = self.subtasks_of(iss["key"])
+        return f
 
     # ---- setup helpers
     @property
@@ -135,10 +212,13 @@ class FakeJira:
         with self.lock:
             key = f"{self.project}-{next(self.counter)}"
             st = self.status_named(status)
+            t = self.type_named(issuetype)
+            itype = ({"id": t["id"], "name": t["name"], "subtask": bool(t.get("subtask")),
+                      "hierarchyLevel": t.get("hierarchyLevel", 0)} if t else {"name": issuetype})
             self.issues[key] = {"key": key, "id": str(next(self.ids)), "fields": {
                 "summary": summary, "labels": list(labels or []), "status": self.status_view(st),
                 "assignee": assignee, "priority": {"name": "Medium"}, "parent": None,
-                "issuetype": {"name": issuetype}, "description": None, "updated": self.tick(),
+                "issuetype": itype, "description": None, "updated": self.tick(),
                 "comment": {"comments": []}}, "properties": dict(props or {}), "changelog": []}
             return key
 
@@ -219,6 +299,10 @@ class FakeJira:
             if m:
                 want = set(re.findall(r'"([^"]+)"', m.group(1)))
                 out = [i for i in out if want & set(i["fields"]["labels"])]
+                continue
+            m = re.match(r'parent\s*=\s*"?([A-Z0-9_]+-\d+)"?$', clause)
+            if m:
+                out = [i for i in out if (i["fields"].get("parent") or {}).get("key") == m.group(1)]
                 continue
             m = re.match(r'key\s+in\s+\((.*)\)$', clause)
             if m:
@@ -329,9 +413,10 @@ class FakeJira:
                                                                or not n.startswith("ADMINISTER"))}
                                              for n in names}}
         if path == f"/rest/api/3/project/{P}/statuses":
-            sts = [{"id": s, "name": self.statuses[s]["name"], "statusCategory": {"key": self.statuses[s]["category"]}}
-                   for s in self.workflow]
-            return 200, [{"id": t["id"], "name": t["name"], "statuses": sts} for t in self.issue_types]
+            return 200, [{"id": t["id"], "name": t["name"], "subtask": bool(t.get("subtask")),
+                          "statuses": [{"id": s, "name": self.statuses[s]["name"],
+                                        "statusCategory": {"key": self.statuses[s]["category"]}}
+                                       for s in self.workflow_of(t["id"])]} for t in self.issue_types]
         m = re.match(rf"^/rest/api/3/project/{P}/properties/(.+)$", path)
         if m:
             if method == "GET":
@@ -353,16 +438,21 @@ class FakeJira:
                 out.append({"id": sid, "name": s["name"]})
             return 200, out
         if path == "/rest/api/3/workflows" and method == "POST":
+            pairs = [p for p in (body or {}).get("projectAndIssueTypes") or [] if isinstance(p, dict)]
+            wids = list(dict.fromkeys(self.workflow_id_of(str(p.get("issueTypeId"))) for p in pairs)) or ["wf-1"]
+            used = list(dict.fromkeys(s for w in wids for s in self.workflow_by_id(w) or []))
             return 200, {"statuses": [{"id": s, "name": self.statuses[s]["name"], "statusReference": s,
                                        "statusCategory": CATEGORY_NAME[self.statuses[s]["category"]],
-                                       "scope": {"type": "GLOBAL"}} for s in self.workflow],
-                         "workflows": [{"id": "wf-1", "version": {"versionNumber": 1, "id": "v1"},
-                                        "name": "Software workflow", "isEditable": True,
+                                       "scope": {"type": "GLOBAL"}} for s in used],
+                         "workflows": [{"id": w, "version": {"versionNumber": 1, "id": "v1"},
+                                        "name": "Software workflow" if w == "wf-1" else f"Workflow {w}",
+                                        "isEditable": w not in self.locked_workflows,
                                         "statuses": [{"statusReference": s, "properties": {}, "deprecated": False}
-                                                     for s in self.workflow],
+                                                     for s in self.workflow_by_id(w) or []],
                                         "transitions": [{"id": str(i), "name": self.statuses[s]["name"],
                                                          "toStatusReference": s, "type": "GLOBAL", "links": []}
-                                                        for i, s in enumerate(self.workflow)]}]}
+                                                        for i, s in enumerate(self.workflow_by_id(w) or [])]}
+                                       for w in wids]}
         if path == "/rest/api/3/workflows/update" and method == "POST":
             if u["accountId"] not in self.admins:
                 return 403, {"errorMessages": ["You must be a Jira admin"]}
@@ -371,11 +461,67 @@ class FakeJira:
                 return 400, {"errorMessages": bad}
             ref_to_id = {s["statusReference"]: s["id"] for s in body["statuses"]}
             for w in body["workflows"]:
+                flow = self.workflow_by_id(w["id"])
+                assert flow is not None
                 for s in w["statuses"]:
                     sid = ref_to_id[s["statusReference"]]
-                    if sid not in self.workflow and sid in self.statuses:
-                        self.workflow.append(sid)
+                    if sid not in flow and sid in self.statuses:
+                        flow.append(sid)
             return 200, {}
+        if path == "/rest/api/3/issuetype" and method == "GET":
+            out = []
+            for t in self.issue_types + self.site_types:
+                d = dict(t)
+                if self.style == "next-gen" and t in self.issue_types:  # team-managed types belong to the project
+                    d["scope"] = {"type": "PROJECT", "project": {"id": self.project_id}}
+                out.append(d)
+            return 200, out
+        if path == "/rest/api/3/issuetype" and method == "POST":
+            if u["accountId"] not in self.admins:
+                return 403, {"errorMessages": ["You must be a Jira admin to create issue types."]}
+            extra = set(body or {}) - {"name", "description", "hierarchyLevel", "type"}
+            name = (body or {}).get("name")
+            if extra or not isinstance(name, str) or not name.strip() or len(name) > 60 \
+                    or (body or {}).get("hierarchyLevel", 0) not in (0, -1):
+                return 400, {"errorMessages": [f"bad issue type: {body}"]}
+            pool = self.site_types + ([] if self.style == "next-gen" else self.issue_types)
+            if any(t["name"].lower() == name.lower() for t in pool):
+                return 409, {"errorMessages": ["An issue type with this name already exists."]}
+            to_project = self.style != "next-gen" and self.scheme_default  # the default scheme gets every new type
+            t = self.add_issue_type(name, subtask=body.get("hierarchyLevel") == -1, in_project=to_project)
+            return 201, dict(t, description=body.get("description") or "")
+        if path == "/rest/api/3/issuetypescheme/project" and method == "GET":
+            if u["accountId"] not in self.admins:
+                return 403, {"errorMessages": ["Only Jira administrators can access issue type schemes."]}
+            if not query.get("projectId"):
+                return 400, {"errorMessages": ["projectId is required"]}
+            values = [] if self.style == "next-gen" or self.project_id not in query["projectId"] else [
+                {"issueTypeScheme": {"id": "10000", "name": "Default Issue Type Scheme", "isDefault": True}
+                 if self.scheme_default else {"id": "10100", "name": f"{P}: Software Issue Type Scheme"},
+                 "projectIds": [self.project_id]}]
+            return 200, {"isLast": True, "maxResults": 50, "startAt": 0, "total": len(values), "values": values}
+        m = re.match(r"^/rest/api/3/issuetypescheme/(\d+)/issuetype$", path)
+        if m and method == "PUT":
+            if u["accountId"] not in self.admins:
+                return 403, {"errorMessages": ["Only Jira administrators can access issue type schemes."]}
+            if self.style == "next-gen" or m.group(1) != ("10000" if self.scheme_default else "10100"):
+                return 404, {"errorMessages": ["The issue type scheme was not found."]}
+            ids = (body or {}).get("issueTypeIds")
+            if not isinstance(ids, list) or not ids or set(body) != {"issueTypeIds"}:
+                return 400, {"errorMessages": ["issueTypeIds is required"]}
+            there = [i for i in ids if any(t["id"] == i for t in self.issue_types)]
+            if there or self.scheme_default:
+                return 400, {"errorMessages": ["These issue types were not added because they are already present "
+                                               f"in the issue type scheme: {', '.join(there or ids)}"]}
+            unknown = [i for i in ids if not any(t["id"] == i for t in self.site_types)]
+            if unknown:
+                return 404, {"errorMessages": [f"These issue types were not found: {', '.join(unknown)}"]}
+            for i in ids:
+                t = next(x for x in self.site_types if x["id"] == i)
+                self.site_types.remove(t)
+                self.issue_types.append(t)
+                self.type_workflows[t["id"]] = list(self.base_status_ids)  # Jira's default workflow
+            return 204, None
         if path == "/rest/api/3/search/jql" and method == "POST":
             rec = body.get("reconcileIssues") or []
             if len(rec) > 50 or not all(isinstance(i, int) for i in rec):
@@ -386,8 +532,7 @@ class FakeJira:
             page = found[start:start + int(self.page_size or body.get("maxResults") or 50)]
             want = body.get("fields") or []
             props = body.get("properties") or []
-            issues = [{"key": i["key"], "id": i["id"],
-                       "fields": {k: copy.deepcopy(v) for k, v in i["fields"].items() if k in want},
+            issues = [{"key": i["key"], "id": i["id"], "fields": self.view(i, want),
                        **({"properties": {k: copy.deepcopy(i["properties"][k]) for k in props if k in i["properties"]}}
                           if props else {})} for i in page]
             for iss in issues:
@@ -416,7 +561,7 @@ class FakeJira:
                 iss["fields"]["updated"] = self.tick()
                 return 204, None
             if rest == "" and method == "GET":
-                return 200, {"key": key, "fields": copy.deepcopy(iss["fields"])}
+                return 200, {"key": key, "fields": self.view(iss)}
             if rest == "/assignee" and method == "PUT":
                 acc = body.get("accountId")
                 iss["fields"]["assignee"] = next((dict(x) for x in self.users.values() if x["accountId"] == acc), None)
@@ -426,10 +571,10 @@ class FakeJira:
                 cur = iss["fields"]["status"]["id"]
                 return 200, {"transitions": [{"id": s, "name": self.statuses[s]["name"],
                                               "to": {"id": s, "name": self.statuses[s]["name"]}}
-                                             for s in self.workflow if s != cur]}
+                                             for s in self.issue_workflow(iss) if s != cur]}
             if rest == "/transitions" and method == "POST":
                 sid = body["transition"]["id"]
-                if sid not in self.workflow:
+                if sid not in self.issue_workflow(iss):  # each issue type moves only within its own workflow
                     return 400, {"errorMessages": ["transition not valid"]}
                 iss["fields"]["status"] = self.status_view(self.statuses[sid])
                 iss["fields"]["updated"] = self.tick()
