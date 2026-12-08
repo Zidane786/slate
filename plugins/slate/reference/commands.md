@@ -549,6 +549,12 @@ state. A teammate's change on another machine can take a few seconds to show.
 A write that stops half-way says what already reached Jira; `status` shows the board as it is, and
 the next change to a half-written ticket finishes it. A `jira connect` that stopped half-way
 carries on when run again. Labels and descriptions people wrote in Jira are kept.
+With `Board source: both`, `Board primary: jira | local` names the main board: commands read it
+first and the other only for what it lacks, and `kanban/tickets.json` stays committed in git
+(people offline or without Jira access work on it; the two-way sync that carries their changes to
+Jira comes in a later version, and until then both works like local). An unknown value is refused
+with `ask the user:`. `jira check` on a both board checks the login and project and never
+suggests `connect`.
 SLATE.md lines (written by `connect`): `Board source: jira`, `Jira site: https://…`, `Jira project:
 KEY`, optional `Jira match: property, key, label, title` (how an issue is paired with a ticket, in
 order), `Jira statuses: review=Code review, …`, `Jira priorities: P0=Blocker, …`.

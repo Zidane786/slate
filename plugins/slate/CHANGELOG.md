@@ -37,7 +37,8 @@ Board schema **3** (unchanged; `meta.members` and a ticket's `owner` are new opt
   - Existing Jira issues come in as drafts.
   - `--migrate yes|no` decides whether the current tickets move. `--join` uses a board that
     is already in the project. `disconnect` brings the board back to `tickets.json` unchanged.
-- SLATE.md settings: `Board source: local | jira | both`, `Jira site:`, `Jira project:`,
+- SLATE.md settings: `Board source: local | jira | both`, `Board primary: jira | local` (with
+  both: the main board, which commands read first; init and upgrade ask it), `Jira site:`, `Jira project:`,
   `Jira match:` (how an issue is paired with a ticket: hidden data, Jira key, label, title, in
   that order by default), `Jira statuses:` and `Jira priorities:`.
 - Changes made in Jira come back to the board:

@@ -147,6 +147,33 @@ def test_bad_board_source_is_refused_with_a_question(priya: Clone) -> None:
     assert "local, jira, both" in r.stderr
 
 
+def test_both_records_which_board_is_the_main_one(priya: Clone, jira: FakeJira) -> None:
+    for primary in ("jira", "local", None):
+        lines = ["Board source: both", f"Jira site: {jira.url}", "Jira project: ACME"]
+        if primary:
+            lines.append(f"Board primary: {primary}")
+        (priya.root / "SLATE.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        priya.ok("status")  # until the two-way sync exists, both works from kanban/tickets.json
+    assert jira.log == []
+
+
+def test_jira_check_on_a_both_board_never_suggests_connect(priya: Clone, jira: FakeJira) -> None:
+    lines = ["Board source: both", "Board primary: jira", f"Jira site: {jira.url}", "Jira project: ACME"]
+    (priya.root / "SLATE.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    r = priya.ok("jira", "check")
+    assert "main board: jira" in r.stdout and "Ready" in r.stdout
+    assert "jira connect --site" not in r.stdout and "don't run jira connect" in r.stdout
+    assert jira.writes() == []
+
+
+def test_a_bad_board_primary_is_refused_with_a_question(priya: Clone, jira: FakeJira) -> None:
+    (priya.root / "SLATE.md").write_text("Board source: both\nBoard primary: jria\n", encoding="utf-8")
+    r = priya.fail("status")
+    errors_ok(r)
+    assert "jira, local" in r.stderr and "Board primary:" in r.stderr
+    assert jira.log == []
+
+
 # ---------------------------------------------------------------- signing in
 
 

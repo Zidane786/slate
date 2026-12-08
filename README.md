@@ -275,7 +275,8 @@ agents or stacked PRs the copies drift. Slate keeps it manageable:
 
 When several people work at once, the board can live in a **Jira project** instead of
 `kanban/tickets.json`. `/slate:init` and `/slate:upgrade` ask where the board should live:
-(a) the Slate board in git, (b) Jira, or (c) both (two-way sync comes in a later version). In
+(a) the Slate board in git, (b) Jira, or (c) both, with one of them as the main board
+(`Board primary: jira | local`; the two-way sync comes in a later version). In
 Jira every ticket is an issue (`[ACME-014] Title`, labels `slate` and `slate-ACME-014`), and
 claims, moves and notes reach everyone at once. The commands, the board page and the rules
 stay the same: `/slate:work` still needs tests, review, your check and a merged PR. Changes

@@ -331,6 +331,11 @@ scopes"). Never paste the token into an agent chat. In the scratch project (afte
       with who to ask; the project admin runs it instead.
 - [ ] As a project admin who isn't a Jira admin, on a company-managed project, put `Jira statuses: review=In Progress, …`
       lines in SLATE.md for the missing columns. `jira connect --dry-run` then says "create 0".
+- [ ] In a second scratch project, run `/slate:init` and pick **both**: it asks which board is the main
+      one, writes `Board source: both`, `Board primary: …`, `Jira site:` and `Jira project:`, signs
+      you in and runs `jira check`, which ends "Ready" and never suggests `jira connect`. Every command
+      still works on `kanban/tickets.json` (the sync comes later). `Board primary: jria` → refused
+      with `ask the user:`.
 - [ ] `PY kanban/board.py jira disconnect --dry-run`, then without → `kanban/tickets.json` is
       back with the same tickets, and SLATE.md says `Board source: local`. The Jira issues stay.
 

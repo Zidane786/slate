@@ -569,6 +569,12 @@ kept in `~/.slate/credentials.json` (private to you) or `SLATE_JIRA_EMAIL` / `SL
 and agents are blocked from reading it. `init`, `diff`, `sync`, the merge driver and
 `unlock`/`lock` aren't needed on a Jira board and say so.
 
+With `Board source: both` (the board in the repo and in Jira), `Board primary: jira` or
+`Board primary: local` says which is the main board. Commands read it first and the other only for
+what it lacks. `kanban/tickets.json` stays in git either way, so people offline or without Jira
+access keep working on it. The two-way sync comes in a later version; until then both works like
+a local board. Never run `jira connect` on a both board: it makes Jira the only board.
+
 ### Setting up Jira the first time
 
 Do this in Jira, once per team, before `jira connect`:

@@ -35,7 +35,12 @@ Check, in this order, and take the first branch that matches:
    `SLATE.md` says `Board source: jira`; there is no `kanban/tickets.json`, and that is right):
    never run `board.py init` or `jira connect` here. Do **Join a Jira board** (below), then
    continue with the version check of branch 3 (refresh mode) only if the user wants a refresh.
-3. **Already set up** (`kanban/board.py` and `kanban/tickets.json` with `meta.slate_version`):
+3. **Already set up** (`kanban/board.py` and `kanban/tickets.json` with `meta.slate_version`).
+   If `SLATE.md` says `Board source: both`, first tell the user: "This board is kept in the repo and
+   in Jira (<KEY>), and the main board is <Board primary>. You can work on the Slate board as it is;
+   if you have Jira access, sign in too, so you're ready when the two-way sync arrives." On a yes do
+   **Join a Jira board** steps 2–4 (sign in, `jira check`); on "no Jira access" go on without it.
+   Never run `jira connect` on a both board. Then:
    this run is an **upgrade plus refresh**. Run
    `python3 kanban/board.py version --against "<ROOT>"`:
    - `behind` → follow the `/slate:upgrade` procedure (read `ROOT/skills/upgrade/SKILL.md` and
@@ -144,8 +149,15 @@ recommendation) as option (a). Skip any question whose answer you already know. 
    (b) Jira — one shared board in a Jira project; everyone sees claims and moves at once, and
    the board page and every Slate command keep working (c) both — the Slate board plus Jira,
    kept in step both ways". (c): say the two-way sync comes in a later Slate version; until then
-   the board works like (a), and SLATE.md records the choice. (b) or (c): ask for the Jira site
-   (`https://<team>.atlassian.net`) and project key, then step 4c.
+   the board works like (a), and SLATE.md records the choice. Then ask "Which board is the main one? (a) Jira — commands read and write Jira first and look in
+   the Slate board only for what Jira lacks; good when most people work in Jira (b) the Slate board
+   — `kanban/tickets.json` first, Jira follows". Either way `kanban/tickets.json` stays committed in
+   git, and people offline or without Jira access keep working on it; their changes reach Jira
+   once the sync exists. Recommend
+   (a) when most of the team lives in Jira. (b) or (c): ask for the Jira site
+   (`https://<team>.atlassian.net`) and project key, then step 4c (for (c) only its items 0 and 1:
+   the checklist, sign-in and `jira check`; never `jira connect`, which would make Jira the only
+   board).
 
    **Team members** (ask when (b)/(c) was picked here, or the user mentions teammates): "Who is
    on the team, and what does each do? (e.g. Priya — game developer, Sam — designer). Planning
@@ -407,7 +419,8 @@ Copy `ROOT/templates/SLATE.md` to `SLATE.md` and replace every `{{…}}` placeho
 - `{{PYTHON_CMD}}`: the Python command (`python3`, `python` or `py -3`)
 - `{{BOARD_SERVER}}`: `auto` or `off`; `{{BOARD_PORT}}`: the port (default `8088`)
 - `{{BOARD_SOURCE}}`: `local` (also when the user chose Jira: `jira connect` in step 4c changes
-  it), or `both`
+  it), or `both`. With `both`, add three lines right after it: `Board primary: jira` or
+  `Board primary: local` (the user's answer), `Jira site: <site>` and `Jira project: <KEY>`.
 - `{{WORKFLOW}}`: fill everything else first and save `SLATE.md` (the generator reads its
   `Python:` line), then run `python3 kanban/board.py workflow --markdown` and replace the
   **whole** `## Workflow` section — from its heading to the next `##` heading — with that output

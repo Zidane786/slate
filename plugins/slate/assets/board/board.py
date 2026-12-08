@@ -7298,8 +7298,9 @@ def cmd_assign(a: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- Jira (SLATE.md: Board source: jira)
 
 BOARD_SOURCES = ("local", "jira", "both")
-SETTING_KEYS = ("Board source", "Jira site", "Jira project", "Jira match", "Jira sync", "Jira statuses",
-                "Jira priorities")
+BOARD_PRIMARIES = ("jira", "local")  # Board source: both -> which board is the main one
+SETTING_KEYS = ("Board source", "Board primary", "Jira site", "Jira project", "Jira match", "Jira sync",
+                "Jira statuses", "Jira priorities")
 JIRA_MATCH_WAYS = ("property", "key", "label", "title")
 JIRA_STATUS_NAMES = {"draft": "Draft", "backlog": "Backlog", "ready": "Ready", "in_progress": "In Progress",
                      "review": "Review", "user_testing": "User testing", "merge_ready": "Waiting for merge",
@@ -7364,6 +7365,20 @@ def board_source(settings: Optional[Dict[str, str]] = None) -> str:
         raise Refused(f"SLATE.md Board source: '{v}' isn't one of local, jira, both",
                       fix=[ASK + "where should this board live: local (kanban/tickets.json), jira, or both? "
                                  "Then fix the `Board source:` line in SLATE.md"])
+    if v == "both":
+        board_primary(s)
+    return v
+
+
+def board_primary(settings: Optional[Dict[str, str]] = None) -> str:
+    """Board source: both -> the main board: commands read and write it first and look in the other one only for
+    what it lacks; the other follows it. Until the two-way sync (SLATE-002) exists, both works like local."""
+    s = board_settings() if settings is None else settings
+    v = (s.get("board primary") or "local").strip().lower()
+    if v not in BOARD_PRIMARIES:
+        raise Refused(f"SLATE.md Board primary: '{v}' isn't one of jira, local",
+                      fix=[ASK + "with the board in both places, which one is the main board: jira (the Jira "
+                                 "project) or local (kanban/tickets.json)? Then fix the `Board primary:` line in SLATE.md"])
     return v
 
 
@@ -9112,7 +9127,8 @@ def jira_check(a: argparse.Namespace) -> int:
         if todo:
             print(f"{len(todo)} thing(s) to sort out (above), then run {CMD} jira check again.")
             return 1
-        print("Ready: everything Slate needs in Jira is in place." if connected else
+        print("Ready: everything Slate needs in Jira is in place." if connected or board_source(settings) == "both"
+              else
               f"Ready to connect: {CMD} jira connect --site {store.site} --project {store.project} --dry-run")
         return 0
 
@@ -9189,6 +9205,11 @@ def jira_check(a: argparse.Namespace) -> int:
         if missing and not team:
             note("company-managed: after the columns are added, a board admin maps them on Jira's board "
                  "(Board settings, Columns: they wait under 'Unmapped statuses')")
+    if board_source(settings) == "both":  # never `connect` here: that would make Jira the only board
+        good(f"Board source: both, main board: {board_primary(settings)} (SLATE.md). Your Jira login is ready")
+        note("the two-way sync with Jira comes in a later Slate version; until then every command works on "
+             "kanban/tickets.json, so don't run jira connect (it would move the board into Jira only)")
+        return finish()
     if board is None:
         if proj_admin:
             good(f"no Slate board in {store.project} yet: you may connect one "
