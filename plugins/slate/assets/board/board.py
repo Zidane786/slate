@@ -7443,6 +7443,62 @@ def creds_path() -> Path:
     return slate_home() / "credentials.json"
 
 
+JIRA_RECENT_SECONDS = 600  # how long Slate asks Jira for the latest state of an issue it changed
+JIRA_RECONCILE_MAX = 50    # Jira takes at most 50 issue ids in reconcileIssues
+
+
+def recent_path() -> Path:
+    return slate_home() / "recent.json"
+
+
+def read_recent() -> Dict[str, Any]:
+    try:
+        data = json.loads(recent_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def recent_ids(site: str, project: str, now: Optional[float] = None) -> List[int]:
+    """Issues this machine changed in the board's Jira project in the last 10 minutes, oldest first."""
+    cut = (now if now is not None else time.time()) - JIRA_RECENT_SECONDS
+    rows = read_recent().get(f"{site} {project}")
+    out = [int(r[0]) for r in (rows if isinstance(rows, list) else [])
+           if isinstance(r, list) and len(r) == 2 and is_int(r[0]) and isinstance(r[1], (int, float)) and r[1] >= cut]
+    return list(dict.fromkeys(out))[-JIRA_RECONCILE_MAX:]
+
+
+def remember_recent(site: str, project: str, ids: Sequence[int]) -> None:
+    """Best effort: keep the ids (no ticket data) next to the login, private to the person; never fatal."""
+    if not ids:
+        return
+    now = time.time()
+    data = read_recent()  # read again just before writing: another board may have saved meanwhile
+    key = f"{site} {project}"
+    old = data.get(key) if isinstance(data.get(key), list) else []
+    keep = [r for r in old if isinstance(r, list) and len(r) == 2 and is_int(r[0]) and int(r[0]) not in ids]
+    data[key] = (keep + [[int(i), now] for i in ids])[-JIRA_RECONCILE_MAX:]
+    for k in list(data):  # forget other boards' old rows too
+        rows = data[k] if isinstance(data[k], list) else []
+        data[k] = [r for r in rows if isinstance(r, list) and len(r) == 2 and isinstance(r[1], (int, float))
+                   and r[1] >= now - JIRA_RECENT_SECONDS]
+        if not data[k]:
+            del data[k]
+    try:
+        home = slate_home()
+        home.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(str(home), 0o700)
+        except OSError:
+            pass
+        tmp = recent_path().with_name(f"recent.json.{os.getpid()}.tmp")
+        with open(str(tmp), "w", encoding="utf-8", newline="\n") as fh:  # Path.write_text has no newline= on 3.9
+            fh.write(json.dumps(data, separators=(",", ":")) + "\n")
+        os.replace(str(tmp), str(recent_path()))
+    except OSError:
+        pass
+
+
 def read_creds() -> Dict[str, Any]:
     try:
         data = json.loads(creds_path().read_text(encoding="utf-8"))
@@ -7541,6 +7597,43 @@ class JiraClient:
         self.opener = urllib.request.build_opener(same_site_redirects(site))
         self.calls = 0
         self.writes = 0
+        self.reconcile: List[int] = []           # issues changed in the last minutes (this machine): see recent_ids
+        self.touched: Dict[int, None] = {}       # issue ids this run created or changed, in order
+        self.touched_keys: Dict[str, None] = {}  # issue keys this run changed (ids looked up in key_ids)
+        self.key_ids: Dict[str, int] = {}
+
+    def note_write(self, method: str, path: str, body: Any, out: Any) -> None:
+        """Remember the issues a write changed: Jira's search shows a change a few seconds late, so the
+        next searches ask for these issues' latest state (reconcileIssues)."""
+        if method == "GET" or path.startswith("/rest/api/3/search"):
+            return
+        if path == "/rest/api/3/issue" and isinstance(out, dict) and str(out.get("id", "")).isdigit():
+            self.touched[int(out["id"])] = None
+            if isinstance(out.get("key"), str):
+                self.key_ids[out["key"]] = int(out["id"])
+            return
+        keys: List[str] = []
+        m = re.match(r"^/rest/api/3/issue/([^/?]+)", path)
+        if m:
+            keys.append(urllib.parse.unquote(m.group(1)))
+        if path == "/rest/api/3/issueLink" and isinstance(body, dict):
+            keys += [as_dict(body.get(k)).get("key") for k in ("inwardIssue", "outwardIssue")]
+        for k in keys:
+            if isinstance(k, str) and k:
+                self.touched_keys[k] = None
+
+    def touched_ids(self) -> List[int]:
+        ids = dict(self.touched)
+        for k in self.touched_keys:
+            if k in self.key_ids:
+                ids[self.key_ids[k]] = None
+            elif k.isdigit():
+                ids[int(k)] = None
+        return list(ids)
+
+    def reconcile_ids(self) -> List[int]:
+        ids = list(dict.fromkeys(self.reconcile + self.touched_ids()))
+        return ids[-JIRA_RECONCILE_MAX:]
 
     def call(self, method: str, path: str, body: Any = None, query: Optional[Dict[str, Any]] = None,
              ok404: bool = False) -> Any:
@@ -7560,16 +7653,19 @@ class JiraClient:
                 self.calls += 1
                 if method != "GET" and not path.startswith("/rest/api/3/search"):
                     self.writes += 1
-                if not raw.strip():
-                    return None
-                try:
-                    return json.loads(raw.decode("utf-8"))
-                except (ValueError, UnicodeDecodeError):
-                    raise Refused(f"jira: {self.site} answered {method} {path.split('?')[0]} with something that "
-                                  "isn't Jira's JSON (a login page or another site?)",
-                                  fix=[ASK + f"is `Jira site: {self.site}` in SLATE.md your Jira Cloud address "
-                                             "(https://YOURTEAM.atlassian.net)?",
-                                       f"{CMD} jira whoami   (checks the site and your login)"])
+                out: Any = None
+                if raw.strip():
+                    try:
+                        out = json.loads(raw.decode("utf-8"))
+                    except (ValueError, UnicodeDecodeError):
+                        self.note_write(method, path, body, None)  # Jira may have made the change: remember it
+                        raise Refused(f"jira: {self.site} answered {method} {path.split('?')[0]} with something "
+                                      "that isn't Jira's JSON (a login page or another site?)",
+                                      fix=[ASK + f"is `Jira site: {self.site}` in SLATE.md your Jira Cloud address "
+                                                 "(https://YOURTEAM.atlassian.net)?",
+                                           f"{CMD} jira whoami   (checks the site and your login)"])
+                self.note_write(method, path, body, out)
+                return out
             except urllib.error.HTTPError as e:
                 try:
                     text = e.read().decode("utf-8", "replace")
@@ -7628,10 +7724,14 @@ class JiraClient:
     def search(self, jql: str, fields: Sequence[str], properties: Sequence[str] = ()) -> List[Dict[str, Any]]:
         out: List[Dict[str, Any]] = []
         token: Optional[str] = None
+        seen: Set[str] = set()
+        recent = self.reconcile_ids()  # the same list on every page, as Jira asks
         while True:
             body: Dict[str, Any] = {"jql": jql, "fields": list(fields), "maxResults": 100}
             if properties:
                 body["properties"] = list(properties)
+            if recent:
+                body["reconcileIssues"] = recent
             if token:
                 body["nextPageToken"] = token
             r = self.call("POST", "/rest/api/3/search/jql", body)
@@ -7639,10 +7739,18 @@ class JiraClient:
                 raise Refused(f"jira: {self.site} sent a search answer Slate can't read",
                               fix=["run the same command again",
                                    ASK + "is the Jira site in SLATE.md a Jira Cloud site?"])
-            out.extend(i for i in (r.get("issues") or []) if isinstance(i, dict) and isinstance(i.get("key"), str))
+            page = [i for i in (r.get("issues") or []) if isinstance(i, dict) and isinstance(i.get("key"), str)]
+            out.extend(page)
+            for i in page:
+                if str(i.get("id", "")).isdigit():
+                    self.key_ids[i["key"]] = int(i["id"])
             token = r.get("nextPageToken")
             if not token or r.get("isLast") or not r.get("issues"):
                 return out
+            if token in seen:
+                raise Refused(f"jira: {self.site} kept sending the same page of search results",
+                              fix=["run the same command again"])
+            seen.add(token)
 
 
 # ---- Atlassian Document Format (what Jira stores descriptions and comments as)
@@ -7864,7 +7972,12 @@ class JiraStore:
                                    "an API token)",
                                    "or set SLATE_JIRA_EMAIL and SLATE_JIRA_TOKEN (e.g. in CI)"])
             self._client = JiraClient(self.site, *cred)
+            self._client.reconcile = recent_ids(self.site, self.project)
         return self._client
+
+    def save_recent(self) -> None:
+        if self._client is not None:
+            remember_recent(self.site, self.project, self._client.touched_ids())
 
     def me(self) -> Dict[str, Any]:
         if self._me is None:
@@ -8163,6 +8276,12 @@ class JiraStore:
 
     # -- write
     def write(self, doc: Dict[str, Any]) -> None:
+        try:
+            self.write_now(doc)
+        finally:  # under the board's write lock: no other run of this board saves the list meanwhile
+            self.save_recent()
+
+    def write_now(self, doc: Dict[str, Any]) -> None:
         if self.base is None:
             self.read()
         base = self.base or {}

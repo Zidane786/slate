@@ -52,6 +52,9 @@ class FakeJira:
         self.auth_seen: List[Optional[str]] = []          # the Authorization header of every request
         self.down = False
         self.denied: set = set()                          # permission names nobody has (e.g. TRANSITION_ISSUES)
+        self.lag = False                                  # search shows issues as they were at the last index()
+        self.snapshot: Dict[str, Dict[str, Any]] = {}     # key -> issue, as search sees it while lag is on
+        self.reconciled: List[List[int]] = []             # the reconcileIssues of every search
         self.unassignable: set = set()                    # accountIds that can't be assigned issues in the project
         self.lock = threading.RLock()
         for name, cat in DEFAULT_STATUSES:
@@ -182,10 +185,27 @@ class FakeJira:
     def writes(self) -> List[Tuple[str, str, Any]]:
         return [x for x in self.log if x[0] != "GET" and not x[1].startswith("/rest/api/3/search")]
 
+    def index(self) -> None:
+        """Search catches up: from now on (while lag is on) it shows the issues as they are now."""
+        with self.lock:
+            self.snapshot = copy.deepcopy(self.issues)
+
+    def searchable(self, reconcile: List[int]) -> List[Dict[str, Any]]:
+        """What search sees: everything when it doesn't lag; else the last index, except reconciled issues."""
+        if not self.lag:
+            return list(self.issues.values())
+        out = []
+        for key, iss in self.issues.items():
+            if int(iss["id"]) in reconcile:
+                out.append(iss)
+            elif key in self.snapshot:
+                out.append(self.snapshot[key])
+        return out
+
     # ---- JQL (only the forms board.py sends)
-    def jql(self, q: str) -> List[Dict[str, Any]]:
+    def jql(self, q: str, pool: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
         q = re.sub(r"\s+ORDER BY.*$", "", q.strip(), flags=re.I)
-        out = list(self.issues.values())
+        out = list(self.issues.values()) if pool is None else pool
         for clause in re.split(r"\s+AND\s+", q):
             m = re.match(r'project\s*=\s*"?([A-Z0-9_]+)"?$', clause)
             if m:
@@ -357,7 +377,11 @@ class FakeJira:
                         self.workflow.append(sid)
             return 200, {}
         if path == "/rest/api/3/search/jql" and method == "POST":
-            found = self.jql(body["jql"])
+            rec = body.get("reconcileIssues") or []
+            if len(rec) > 50 or not all(isinstance(i, int) for i in rec):
+                return 400, {"errorMessages": ["reconcileIssues takes at most 50 issue ids (numbers)"]}
+            self.reconciled.append(list(rec))
+            found = self.jql(body["jql"], self.searchable(rec))
             start = int(body.get("nextPageToken") or 0)
             page = found[start:start + int(self.page_size or body.get("maxResults") or 50)]
             want = body.get("fields") or []

@@ -1077,3 +1077,110 @@ def test_connect_needs_a_project_admin_even_when_every_column_is_mapped(tmp_path
         assert "Administer projects" in r.stderr and "jira check" in r.stderr
     assert jira.writes() == []
     assert "Board source: local" in c.settings()
+
+
+# ---------------------------------------------------------------- SLATE-004: Jira's search lags behind writes
+
+
+def lagging(c: Clone, jira: FakeJira) -> None:
+    jira.index()
+    jira.lag = True
+
+
+def new_ticket(c: Clone, title: str) -> str:
+    r = c.ok("new", "--draft", "--title", title, "--summary", "s", "--phase", "P1")
+    m = re.search(r"\b(ACME-\d+)\b", r.stdout)
+    assert m, r.stdout
+    return m.group(1)
+
+
+def test_a_ticket_created_a_moment_ago_shows_in_the_next_command(connected: Clone, jira: FakeJira) -> None:
+    lagging(connected, jira)
+    tid = new_ticket(connected, "Made just now")
+    assert tid in connected.ok("status").stdout
+    assert "Made just now" in connected.ok("show", tid).stdout
+
+
+def test_two_tickets_created_back_to_back_get_different_ids(connected: Clone, jira: FakeJira) -> None:
+    lagging(connected, jira)
+    a = new_ticket(connected, "First of two")
+    b = new_ticket(connected, "Second of two")
+    assert a != b
+    assert len(jira.by_label(f"slate-{a}")) == 1 and len(jira.by_label(f"slate-{b}")) == 1
+
+
+def test_a_move_made_a_moment_ago_shows_in_the_next_command(connected: Clone, jira: FakeJira) -> None:
+    lagging(connected, jira)
+    connected.ok("set", "ACME-001", "in_progress", "--handoff", "start")
+    assert "status in_progress" in connected.ok("show", "ACME-001").stdout
+    connected.ok("edit", "ACME-003", "title=Renamed a moment ago")
+    assert "Renamed a moment ago" in connected.ok("show", "ACME-003").stdout
+
+
+def test_without_the_remembered_issues_search_would_be_stale(connected: Clone, jira: FakeJira) -> None:
+    lagging(connected, jira)
+    connected.ok("set", "ACME-001", "in_progress", "--handoff", "start")
+    (connected.home / "recent.json").unlink()  # as if another machine had made the change
+    assert "status in_progress" not in connected.ok("show", "ACME-001").stdout
+    jira.index()  # Jira catches up
+    assert "status in_progress" in connected.ok("show", "ACME-001").stdout
+
+
+def test_remembered_changes_older_than_ten_minutes_are_not_sent(connected: Clone, jira: FakeJira) -> None:
+    import time
+    key = f"{jira.url} {jira.project}"
+    (connected.home / "recent.json").write_text(
+        json.dumps({key: [[90001, time.time() - 700], [90002, time.time() - 60]]}), encoding="utf-8")
+    jira.reconciled.clear()
+    connected.ok("status")
+    sent = {i for r in jira.reconciled for i in r}
+    assert 90002 in sent and 90001 not in sent
+
+
+def test_the_remembered_list_keeps_only_issue_ids_outside_the_repo(connected: Clone, jira: FakeJira) -> None:
+    connected.ok("set", "ACME-001", "in_progress", "--handoff", "start")
+    data = json.loads((connected.home / "recent.json").read_text(encoding="utf-8"))
+    rows = data[f"{jira.url} {jira.project}"]
+    assert rows and all(isinstance(i, int) and isinstance(t, float) for i, t in rows)
+    assert not list(connected.root.rglob("recent.json"))
+    assert len(rows) <= 50
+    assert all(len(r) <= 50 for r in jira.reconciled)
+
+
+def test_the_board_page_server_saves_what_it_changed_at_once(connected: Clone, jira: FakeJira) -> None:
+    """The live page's server runs for hours: each write saves the list, not only when it stops."""
+    sys.path.insert(0, str(connected.board.script.parent))
+    lagging(connected, jira)
+    (connected.home / "recent.json").unlink()
+    env = connected.env()
+    old = {k: os.environ.get(k) for k in ("SLATE_HOME", "SLATE_JIRA_EMAIL", "SLATE_JIRA_TOKEN")}
+    cwd = os.getcwd()
+    try:
+        os.environ.update({k: env[k] for k in old})
+        os.chdir(connected.root)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("board_live", str(connected.board.script))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        store = mod.JiraStore(dict(mod.board_settings()))
+        doc = store.read()
+        next(t for t in doc["tickets"] if t["id"] == "ACME-003")["title"] = "Saved by the page"
+        store.write(doc)  # the process keeps running, as serve does
+        assert (connected.home / "recent.json").exists()
+    finally:
+        os.chdir(cwd)
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        sys.path.remove(str(connected.board.script.parent))
+    assert "Saved by the page" in connected.ok("show", "ACME-003").stdout
+
+
+def test_a_search_that_repeats_its_page_token_is_refused(connected: Clone, jira: FakeJira) -> None:
+    page = json.dumps({"issues": [{"id": "1", "key": "ACME-1", "fields": {}}], "nextPageToken": "same"}).encode()
+    jira.raw_next += [(r"POST /rest/api/3/search/jql", 200, page)] * 2
+    r = connected.fail("status")
+    errors_ok(r)
+    assert "same page" in r.stderr
