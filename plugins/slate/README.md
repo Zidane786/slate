@@ -4,6 +4,10 @@ Plan ideas into plain-language tickets on a kanban board in your repo, then buil
 a time with tests, review, your own check and the commit/PR recorded on the ticket. You stay
 in charge: the agent (Claude Code, GitHub Copilot CLI or OpenCode V2) builds one ticket per request, parks it
 in **Waiting for merge**, and stops; it moves to Done only after you say the PR is merged.
+The board lives in git (`kanban/tickets.json`) or, for a team working at once, in a Jira project
+(`board.py jira connect`), with the same commands and rules either way. `board.py jira check`
+says what is still missing in Jira, and teammates join with `/slate:init` (it adds them to the
+team list with their Jira name and login email, asking only their role).
 
 ## Install
 
@@ -117,5 +121,9 @@ OpenCode again — a stale background service hides plugin changes. Commands hav
 (`/slate-plan`, `/slate-work`, …) and the status line shows the next ticket. The agent cannot
 approve its own unlock here: run `board.py unlock` in your own terminal and type the code it shows.
 OpenCode V1 is not supported yet.
+
+`/slate:init` asks which AI tools the team uses and sets up OpenCode's files only when OpenCode is
+one of them (SLATE.md `Agent tools:`). Started without it? Add `opencode` to that line and run
+`/slate:upgrade`.
 
 Full docs, design and source: https://github.com/Zidane786/slate · Changes: [CHANGELOG.md](CHANGELOG.md)

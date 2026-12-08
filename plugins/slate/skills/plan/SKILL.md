@@ -48,7 +48,12 @@ their own terminal; one unlock = one edit).
 6. `python3 kanban/board.py status` (phases, tickets, workflow mode) and
    `python3 kanban/board.py export --json --statuses` (state names, labels, roles, rules), so
    you know what exists. Talk about states by their **label** (column title).
-7. If any board.py command prints a board-of-record warning, stop and ask before writing
+7. **Jira board, not signed in** (SLATE.md `Board source: jira`, and a command or the session
+   line says you're not signed in): say "This board lives in Jira and you aren't signed in on this
+   machine. `/slate:init` gets you set up." and stop. An expired token: ask the user to run
+   `python3 kanban/board.py jira login` in a separate terminal window (the `!` prompt can't type
+   answers). Never ask for the token.
+8. If any board.py command prints a board-of-record warning, stop and ask before writing
    (see `/slate:sync`).
 
 ## Which mode?
@@ -132,11 +137,20 @@ Show every ticket as a plain card before any file is written:
 │ Try it     Reset with a known email: open the app → Forgot password → type       │
 │            priya@example.com → Send link → you see "Check your email" (required)│
 │ Needs      —            Unlocks  set-password                                   │
+│ Owner      Priya (backend developer)                                            │
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 Apply the **ticket writing rules** and **field guide** below. Ask the user to change, split,
 merge or reorder until they're happy.
+
+**Owners.** When the board has team members (`python3 kanban/board.py members`), or SLATE.md
+says `Board source: jira`, ask who owns each ticket. Suggest by role: when the user says "the
+game developer does this", run `members --role "game developer"` and offer those names, with the
+person who owns the fewest open tickets first. Show the owner on the card. On a Jira board a
+ticket nobody is named for is owned by whoever creates it. Ask "Is that you, or someone else?"
+when it matters. A name not on the team: ask "Add <name> to the team?" (`add-member`), or assign
+anyway only on a yes (`--not-member`). Owners are set after saving (step ⑥).
 
 ### ⑤ Preview — the board shows it before anything is saved
 
@@ -171,6 +185,8 @@ finish them later with /slate:plan <ID> or promote), or discard?"**
    - discard → `python3 kanban/board.py discard-preview` (and don't keep the plan doc unless the
      user wants it)
 3. If `add` refuses, show the errors in plain words, fix the batch, and go back to ⑤ step 2.
+   Then set each owner the user chose: `python3 kanban/board.py assign <ID>[,<ID>…] --to "<name>"`
+   (`--to me` for the user).
 4. `python3 kanban/board.py check`. If the brainstorm settled anything project-wide (who
    the users are, a rule every later ticket must follow), add one dated line under
    "Decisions" in `SLATE.md`, and fill "What this project is" if it's still thin. Fill the plan doc's Tickets table with the real ids.
@@ -189,7 +205,7 @@ python3 kanban/board.py new --dry-run --title "…" --summary "…" --phase P1 \
   --story "…" --description "…" --acceptance "…" --acceptance "…" \
   --test "When …, then …" --priority P2 --areas frontend --estimate 1d \
   --user-test-json '{"title":"…","setup":"…","steps":["…"],"expect":"…","required":true}' \
-  [--depends ID,…] [--after ID] [--visual "…"] [--technical "…"]
+  [--depends ID,…] [--after ID] [--visual "…"] [--technical "…"] [--owner "<name>"|me]
 # then the same command without --dry-run
 python3 kanban/board.py new --draft --title "…" --summary "…" --phase P1   # not ready yet
 python3 kanban/board.py check

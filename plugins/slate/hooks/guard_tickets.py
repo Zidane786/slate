@@ -171,6 +171,29 @@ REDIR_RE = re.compile(r"\d?>>?\|?\s*" + _WORD)
 TEE_RE = re.compile(r"\btee\b((?:\s+-{1,2}[\w-]+)*)((?:\s+" + _WORD + r")+)")
 
 
+# curl -o FILE / --output FILE and wget -O FILE / --output-document FILE (also -oFILE, -so FILE, --output=FILE)
+# name the file they write, like a redirect: `curl -o /dev/null http://127.0.0.1:8088/tickets.json` reads the
+# board over HTTP and writes nothing of the board. curl -O / --remote-name (a file named after the URL) has no
+# named target and stays a write.
+DOWNLOAD_RE = re.compile(r"\b(curl|wget)\b[^|;&]*", re.IGNORECASE)
+CURL_OUT_RE = re.compile(r"(?<=\s)(?:-[a-zA-Z]*o\s*|--output(?:=|\s+))" + _WORD)
+WGET_OUT_RE = re.compile(r"(?<=\s)(?:-[a-zA-Z]*[oO]\s*|--output-(?:document|file)(?:=|\s+))" + _WORD)
+REMOTE_NAME_RE = re.compile(r"(?<=\s)--remote-name(?:-all)?\b")
+
+
+def _download_targets(part: str) -> tuple[str, list[str]]:
+    """(part without curl/wget output options, the files those options name)."""
+    targets: list[str] = []
+
+    def strip(m: re.Match[str]) -> str:
+        out_re = CURL_OUT_RE if m.group(1).lower() == "curl" else WGET_OUT_RE
+        targets.extend(_unquote(t.group(1)) for t in out_re.finditer(m.group(0)))
+        seg = out_re.sub(" ", m.group(0))
+        return REMOTE_NAME_RE.sub(" -O ", seg)  # a file named after the URL: no named target, still a write
+
+    return DOWNLOAD_RE.sub(strip, part), targets
+
+
 def _unquote(word: str) -> str:
     return word[1:-1] if len(word) >= 2 and word[0] == word[-1] and word[0] in "\"'" else word
 
@@ -185,8 +208,8 @@ def bash_writes(command: str, target_re: re.Pattern[str] = TICKETS_RE, skip_boar
         if not target_re.search(part) or (skip_board_py and BOARD_PY_RE.search(part)):
             continue
         # `2>&1` and `>/dev/null` redirections don't write the file.
-        cleaned = re.sub(r"\d?>&\d|\d?>\s*/dev/null", "", part)
-        targets = [_unquote(m.group(1)) for m in REDIR_RE.finditer(cleaned)]
+        cleaned, targets = _download_targets(re.sub(r"\d?>&\d|\d?>\s*/dev/null", "", part))
+        targets += [_unquote(m.group(1)) for m in REDIR_RE.finditer(cleaned)]
         for m in TEE_RE.finditer(cleaned):
             targets += [_unquote(w) for w in re.findall(_WORD, m.group(2))]
         rest = TEE_RE.sub(" ", REDIR_RE.sub(" ", cleaned))
@@ -239,6 +262,66 @@ def is_unlock_file(path: str, cwd: str | None) -> bool:
     """True when path is a protected Slate file: .slate-unlock*.json or .slate-write.lock (anywhere;
     case-insensitive)."""
     return PROTECTED_RE.search(_parts(path, cwd)[-1]) is not None  # also their .tmp / .claim-* siblings
+
+
+# The Jira login board.py keeps (Board source: jira): ~/.slate/credentials.json (or $SLATE_HOME's) and the
+# SLATE_JIRA_TOKEN variable. Agents never read or change them: the person types the token in their own terminal.
+SECRET_RE = re.compile(r"\.slate[\\/]+credentials\.json|\bSLATE_JIRA_TOKEN\b|\bSLATE_HOME\b", re.IGNORECASE)
+SECRET_MESSAGE = ("Slate: the Jira login stays private. Agents may not read or change ~/.slate/credentials.json or "
+                  "SLATE_JIRA_TOKEN; board.py signs in by itself. If the login is missing or expired, ask the user "
+                  "to run `python3 kanban/board.py jira login` in their own terminal.")
+
+
+# Tools that only read: the guard checks them for the Jira login, never for tickets.json.
+READ_TOOLS = ("Read", "Grep", "Glob", "LS", "view", "grep", "glob")
+# Tools that search a whole folder tree: refused when the tree holds the Jira login (the home folder, /).
+TREE_TOOLS = ("Grep", "Glob", "grep", "glob")
+# A `.slate` folder in a command (~/.slate, $HOME/.slate, cd .slate), never .slate-serve.json and friends.
+SECRET_DIR_RE = re.compile(r"(?<![\w.-])\.slate(?=[\\/*'\"\s;|&)]|$)", re.IGNORECASE)
+# Commands that print every environment variable (SLATE_JIRA_TOKEN may be one of them).
+ENV_DUMP = {"env", "printenv", "set", "export", "export -p", "declare -p", "declare -x", "typeset -x", "compgen -e",
+            "get-childitem env:", "gci env:", "dir env:", "ls env:", "get-item env:*"}
+SEGMENT_RE = re.compile(r"\|\||&&|[;|&()\n]")
+
+
+def secret_home() -> str:
+    home = os.environ.get("SLATE_HOME")
+    return os.path.normpath(os.path.expanduser(home if home else os.path.join("~", ".slate")))
+
+
+def is_secret_path(path: str, cwd: object) -> bool:
+    """True for the Slate credentials file, or the folder that holds it (any tool, any case)."""
+    p = resolve(path, cwd)
+    home = secret_home()
+    norm = os.path.normcase
+    return (norm(p) == norm(home) or norm(p).startswith(norm(home) + os.sep)
+            or SECRET_RE.search(p.replace("\\", "/")) is not None)
+
+
+def command_touches_secret(command: str) -> bool:
+    """The Jira login by name or folder, the SLATE_HOME folder, or a dump of every environment variable."""
+    if SECRET_RE.search(command) or SECRET_DIR_RE.search(command):
+        return True
+    home = secret_home()
+    if os.environ.get("SLATE_HOME") and re.search(re.escape(home) + r"(?=[\\/*'\"\s;|&)]|$)", command):
+        return True
+    for seg in SEGMENT_RE.split(command):
+        words = " ".join(seg.split()).lower()
+        if words in ENV_DUMP or re.match(r"^(?:get-childitem|gci|dir|ls)\s+env:", words):
+            return True
+    return False
+
+
+def holds_secret(path: str, cwd: object) -> bool:
+    """True when path is a folder the Jira login lives under (home, /, …): a search there could read it."""
+    p = os.path.normcase(resolve(path, cwd))
+    if os.path.dirname(p) == p:  # a drive or filesystem root ("/", "C:\\", "D:\\"): never needed, always too wide
+        return True
+    home = os.path.normcase(secret_home())
+    try:
+        return os.path.commonpath([p, home]) == p
+    except ValueError:  # different drives on Windows
+        return False
 
 
 def unlock_active(kanban_dir: str, now: _dt.datetime | None = None) -> bool:
@@ -481,6 +564,8 @@ def main(stdin_text: str) -> int:
         elif isinstance(tool_input, dict):
             command = tool_input.get("command")
             if isinstance(command, str):
+                if command_touches_secret(command):
+                    return refuse(SECRET_MESSAGE, copilot)
                 if bash_writes(command, PROTECTED_RE, skip_board_py=False):
                     return refuse(UNLOCK_MESSAGE, copilot)
                 if bash_writes_tickets(command) and not any(
@@ -496,9 +581,23 @@ def main(stdin_text: str) -> int:
                     print(ask_json(req[0], req[1], camel))
                 return 0
             paths = [v for k in PATH_KEYS if isinstance(v := tool_input.get(k), str) and v]
+            for k in ("pattern", "glob"):
+                v = tool_input.get(k)
+                if isinstance(v, str) and (SECRET_RE.search(v) or SECRET_DIR_RE.search(v)):
+                    return refuse(SECRET_MESSAGE, copilot)
+            if tool in TREE_TOOLS:
+                root = tool_input.get("path") if isinstance(tool_input.get("path"), str) and tool_input.get("path") \
+                    else (cwd if isinstance(cwd, str) and cwd else None)
+                if root and holds_secret(root, cwd):
+                    return refuse(SECRET_MESSAGE + " Search inside the project instead.", copilot)
         else:
             return 0
+        reads_only = tool in READ_TOOLS  # reading the board is fine; only the Jira login is off limits
         for path in paths:
+            if is_secret_path(path, cwd):
+                return refuse(SECRET_MESSAGE, copilot)
+            if reads_only:
+                continue
             if is_unlock_file(path, cwd):
                 return refuse(UNLOCK_MESSAGE, copilot)
             if is_tickets_file(path, cwd) and not consume_unlock(
@@ -547,6 +646,13 @@ def main_opencode(stdin_text: str, post: bool = False) -> int:
             return opencode_decision("allow", note=note)
         return opencode_decision("allow")
 
+    if tool == "read":
+        for path in payload.get("resources") or []:
+            if isinstance(path, str) and path and (is_secret_path(path, cwd) or holds_secret(path, cwd)
+                                                   or SECRET_DIR_RE.search(path)):
+                return opencode_decision("deny", SECRET_MESSAGE)
+        return opencode_decision("allow")
+
     if tool == "edit":
         resources = payload.get("resources")
         if not isinstance(resources, list):
@@ -554,6 +660,8 @@ def main_opencode(stdin_text: str, post: bool = False) -> int:
         for path in resources:
             if not isinstance(path, str) or not path:
                 continue
+            if is_secret_path(path, cwd):
+                return opencode_decision("deny", SECRET_MESSAGE)
             if is_unlock_file(path, cwd):
                 return opencode_decision("deny", UNLOCK_MESSAGE)
             if is_tickets_file(path, cwd) and not consume_unlock(
@@ -565,6 +673,8 @@ def main_opencode(stdin_text: str, post: bool = False) -> int:
         command = payload.get("command")
         if not isinstance(command, str):
             return opencode_decision("allow")
+        if command_touches_secret(command):
+            return opencode_decision("deny", SECRET_MESSAGE)
         if bash_writes(command, PROTECTED_RE, skip_board_py=False):
             return opencode_decision("deny", UNLOCK_MESSAGE)
         if bash_writes_tickets(command) and not any(

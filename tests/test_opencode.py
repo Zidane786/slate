@@ -130,6 +130,17 @@ def test_shell_reads_and_board_commands_are_allowed() -> None:
         assert out == {"action": "allow"}, command
 
 
+def test_shell_restarting_the_board_page_and_reading_it_over_http_is_allowed() -> None:
+    url = "http://127.0.0.1:8059/tickets.json"
+    for command in (f"python3 kanban/board.py serve --stop && python3 kanban/board.py serve --ensure && "
+                    f"curl -s -o /dev/null -w '%{{http_code}}' {url}",
+                    f"wget -q -O /tmp/board.json {url}"):
+        out = decision(run_guard(pre_shell(command)))
+        assert out == {"action": "allow"}, command
+    out = decision(run_guard(pre_shell(f"curl -s -o kanban/tickets.json {url}")))
+    assert out["action"] == "deny" and out["reason"].startswith(MESSAGE)
+
+
 def test_unlock_request_asks_and_names_the_reason() -> None:
     out = decision(run_guard(pre_shell('python3 kanban/board.py unlock --reason "fix it" --minutes 7')))
     assert out["action"] == "ask"
@@ -432,3 +443,46 @@ def test_all_opencode_docs_mention_the_restart_after_upgrade() -> None:
                 "docs/plans/2026-11-23-opencode-v2-build-plan.md"):
         text = (REPO / rel).read_text(encoding="utf-8")
         assert "restart OpenCode" in text.lower() or "restart opencode" in text.lower(), rel
+
+
+# ---- SLATE-005: OpenCode files only for projects that use OpenCode ----------------------------------
+
+def _skill(name: str) -> str:
+    return (SLATE_PLUGIN / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+
+
+def test_init_asks_which_agent_tools_the_team_uses() -> None:
+    init = _skill("init")
+    assert "**Agent tools:**" in init
+    assert "Claude Code" in init and "GitHub Copilot CLI" in init and "OpenCode V2" in init
+    assert "`{{AGENT_TOOLS}}`" in init  # how SLATE.md records the answer
+
+
+def test_init_sets_up_opencode_only_when_the_team_uses_it() -> None:
+    init = _skill("init")
+    copy_step = init[init.index("Then set up OpenCode V2 support"):init.index("<!-- opencode-copy:bash -->")]
+    assert "Only when `Agent tools:` lists `opencode`" in copy_step
+    assert "running inside OpenCode" in copy_step
+    assert "OpenCode project config (always)" not in init
+    assert "**OpenCode project config** (only when `Agent tools:` lists `opencode`)" in init
+    checklist = init[init.index("## Checklist before you finish"):]
+    assert "no `.opencode/` folder and no `opencode.jsonc`" in checklist
+
+
+def test_upgrade_refreshes_opencode_only_for_projects_that_use_it() -> None:
+    up = _skill("upgrade")
+    assert "team settings and OpenCode plugin (always)" not in up
+    step = up[up.index("**OpenCode files:**"):up.index("<!-- opencode-copy:bash -->")]
+    assert "only when `Agent tools:` in SLATE.md lists `opencode`" in step
+    assert "no `Agent tools:` line" in step and ".opencode/plugins/slate/" in step
+
+
+def test_slate_md_template_records_the_agent_tools() -> None:
+    tpl = (SLATE_PLUGIN / "templates" / "SLATE.md").read_text(encoding="utf-8")
+    assert "Agent tools: {{AGENT_TOOLS}}" in tpl
+    assert "Agent tools: which AI coding tools" in tpl
+
+
+def test_upgrade_notes_say_how_to_add_opencode_later() -> None:
+    notes = (SLATE_PLUGIN / "upgrades" / "0.6.0.md").read_text(encoding="utf-8")
+    assert "Agent tools:" in notes and "opencode" in notes

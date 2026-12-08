@@ -232,3 +232,30 @@ def test_demo_fixture_exercises_v03_cancelled() -> None:
     assert any(all(tickets[d]["status"] in done_like for d in t["depends_on"]) for t in dependents)
     assert any(t["status"] == "wontfix" for t in tickets.values())
     assert any(t.get("dep_exceptions") for t in tickets.values())
+
+
+def test_cards_details_and_a_filter_show_who_owns_each_ticket() -> None:
+    """SLATE-003: the owner on the card and the order row, an Owner line in the details, an Owner filter."""
+    html, js = page(), script()
+    assert 'id="fdOwner"' in html and ">Owner <span" in html
+    assert re.search(r'buildMenu\("fdOwner", "owner", state\.owners, labelOwner\)', js)
+    assert "filters: { phase: [], area: [], priority: [], status: [], owner: [] }" in js
+    assert js.count("owner: []") >= 2  # the starting filters and Clear filters
+    assert "f.owner.length" in js and "ownerMatches(t, v)" in js
+    assert re.search(r'el\("span", "chip owner", "owner: " \+ ow\)', js)
+    assert 'oline.id = "ownerLine"' in js and '"Nobody yet"' in js
+    assert "meta.members" in js and 'v === NOBODY ? "Nobody"' in js
+
+
+def test_the_owner_filter_counts_nobody_too() -> None:
+    js = script()
+    assert 'if (key === "owner") return ownerMatches(t, v);' in js
+    assert "function ownerMatches(t, v) { return v === NOBODY ? !ownerOf(t) : ownerOf(t) === v; }" in js
+
+
+def test_demo_fixture_has_owners_and_a_team() -> None:
+    doc = json.loads(DEMO.read_text(encoding="utf-8"))
+    owners = {t.get("owner") for t in doc["tickets"] if t.get("owner")}
+    assert len(owners) >= 2
+    assert any(not t.get("owner") for t in doc["tickets"])
+    assert [m["name"] for m in doc["meta"]["members"]]

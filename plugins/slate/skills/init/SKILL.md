@@ -31,7 +31,16 @@ Check, in this order, and take the first branch that matches:
    Say: "This repo already has a kanban board that Slate didn't create. Moving it onto Slate
    is a separate migration step. I won't change it." Ask what they want to do and stop. Do not
    copy files, run `board.py init`, or write `SLATE.md` in this run.
-2. **Already set up** (`kanban/board.py` and `kanban/tickets.json` with `meta.slate_version`):
+2. **A board in Jira, and this person may not have joined yet** (`kanban/board.py` exists and
+   `SLATE.md` says `Board source: jira`; there is no `kanban/tickets.json`, and that is right):
+   never run `board.py init` or `jira connect` here. Do **Join a Jira board** (below), then
+   continue with the version check of branch 3 (refresh mode) only if the user wants a refresh.
+3. **Already set up** (`kanban/board.py` and `kanban/tickets.json` with `meta.slate_version`).
+   If `SLATE.md` says `Board source: both`, first tell the user: "This board is kept in the repo and
+   in Jira (<KEY>), and the main board is <Board primary>. You can work on the Slate board as it is;
+   if you have Jira access, sign in too, so you're ready when the two-way sync arrives." On a yes do
+   **Join a Jira board** steps 2–4 (sign in, `jira check`); on "no Jira access" go on without it.
+   Never run `jira connect` on a both board. Then:
    this run is an **upgrade plus refresh**. Run
    `python3 kanban/board.py version --against "<ROOT>"`:
    - `behind` → follow the `/slate:upgrade` procedure (read `ROOT/skills/upgrade/SKILL.md` and
@@ -41,7 +50,39 @@ Check, in this order, and take the first branch that matches:
    In refresh mode you re-detect values and compare them to `SLATE.md`; for every value that
    differs, show old vs new and ask before changing it. Never run `board.py init` again and
    never change tickets.
-3. **Not set up** → continue at step 1.
+4. **Not set up** → continue at step 1.
+
+### Join a Jira board (a teammate's first run)
+
+The board already lives in Jira (`Jira site:` and `Jira project:` in SLATE.md). Say "This
+project's board lives in Jira (<KEY> on <site>). Let's get you set up: about five minutes." Then,
+one at a time, waiting for each:
+
+1. `python3 kanban/board.py version --against "<ROOT>"`: `ahead` → offer the plugin update first
+   (as in branch 3).
+2. `python3 kanban/board.py jira whoami`. Signed in → skip to 4.
+3. **Token and sign-in — the user does this, never you.** Say: "Make an API token at
+   https://id.atlassian.com/manage-profile/security/api-tokens with **Create API token** (not
+   'with scopes'), pick an expiry, copy it, then open a separate terminal window (Terminal, iTerm, a VS Code terminal or a new tmux pane; the agent's `!` prompt can't type answers), go to this project
+   (`cd <project folder>`) and run `python3 kanban/board.py jira login`. It asks for your Jira email
+   and the token. Don't paste
+   the token here." Never ask for the token and never read `~/.slate/credentials.json`. No Jira
+   account or no access to <KEY> yet → they ask a Jira admin to invite them; stop until then.
+4. `python3 kanban/board.py jira check`. Explain each `todo` line in plain words and ask each
+   `ask the user:` question. Permissions and "assignable" are fixed by a Jira admin in Jira; stop
+   and say what to ask for. "This clone doesn't use it yet" can't happen here (SLATE.md already
+   says `Board source: jira`).
+5. **Team list:** if `jira check` notes they aren't on it: they are already signed in, so Slate
+   knows their Jira name and login email; don't ask for either. Say the team list lets planning
+   suggest them as an owner by role, and ask only "What's your role on the team? (or skip)". On
+   an answer run `python3 kanban/board.py add-member me --role "<role>"` (it adds their Jira name
+   and login email). Refused for "Administer projects" → show them the exact `add-member` line it
+   prints for a project admin (or the one `jira check` printed), say which project admin to ask,
+   and go on. Skip → go on.
+6. Step 4b (the board server; no merge driver on a Jira board), then `python3 kanban/board.py
+   status`, and finish with: "You're set up. `/slate:work` offers your tickets and unowned ones;
+   `/slate:status` shows what teammates did in Jira. When your token expires, run
+   `python3 kanban/board.py jira login` again, in a separate terminal window." Stop.
 
 ## Step 1: look through the repo (read-only)
 
@@ -105,6 +146,32 @@ recommendation) as option (a). Skip any question whose answer you already know. 
    Explain once: several agents can run board.py at the same time safely (they take turns via a
    write lock), each agent's ticket is **claimed** by its branch so others skip it, and
    `/slate:sync` brings boards together.
+
+   **Where the board lives** (ask always; recommend (a) for one person, (b) for a team working
+   at once): "Where should the board live? (a) the Slate board — `kanban/tickets.json` in git
+   (b) Jira — one shared board in a Jira project; everyone sees claims and moves at once, and
+   the board page and every Slate command keep working (c) both — the Slate board plus Jira,
+   kept in step both ways". (c): say the two-way sync comes in a later Slate version; until then
+   the board works like (a), and SLATE.md records the choice. Then ask "Which board is the main one? (a) Jira — commands read and write Jira first and look in
+   the Slate board only for what Jira lacks; good when most people work in Jira (b) the Slate board
+   — `kanban/tickets.json` first, Jira follows". Either way `kanban/tickets.json` stays committed in
+   git, and people offline or without Jira access keep working on it; their changes reach Jira
+   once the sync exists. Recommend
+   (a) when most of the team lives in Jira. (b) or (c): ask for the Jira site
+   (`https://<team>.atlassian.net`) and project key, then step 4c (for (c) only its items 0 and 1:
+   the checklist, sign-in and `jira check`; never `jira connect`, which would make Jira the only
+   board).
+
+   **Team members** (ask always, for every new project; one person is a fine answer): "Who is
+   on the team, and what does each do? Give each person's name, role and email (e.g. Priya —
+   game developer — priya@example.com, Sam — designer). Planning uses the roles to suggest who
+   owns each ticket. (a) add them now (b) later". Offer the person running init first: "Add you
+   as <git user.name> (<git user.email>)? What's your role?" → `python3 kanban/board.py add-member
+   me --role "<role>"` (git's name and email; on a Jira board their Jira name and login email).
+   Each other person: `python3 kanban/board.py add-member "<name>" --role "<role>" [--email
+   <email>]`. On a Jira board (after step 4c) the email, or the name without one, must find exactly
+   one Jira user who can be assigned issues in the project; a refusal names who matched: ask the
+   user for that person's Jira login email and run it again.
 9. **Repository address** (only with a remote): "Link commits on the board to `<repo_url>`?
    (a) yes (b) another address (c) no".
 10. **Someday ideas:** "Add an unscheduled `BACKLOG` phase for ideas that aren't planned yet?
@@ -139,8 +206,17 @@ recommendation) as option (a). Skip any question whose answer you already know. 
     if the app uses 8088). Over SSH it is reached with `ssh -L <port>:localhost:<port> <host>`.
 14. Does this project need its own extra command (a project-level skill), for example an
     end-to-end test that needs special setup? (a) no (default) (b) yes, describe it.
+15. **Agent tools:** skip when the request already names them. "Which AI coding tools will people
+    use with Slate in this project? (a) Claude Code (b) Claude Code and GitHub Copilot CLI
+    (c) Claude Code, GitHub Copilot CLI and OpenCode V2 (d) another mix". Recommend the tool you
+    are running in; inside OpenCode, OpenCode is always included. Claude Code and Copilot CLI
+    need nothing extra in the repo. OpenCode V2 needs a copied plugin folder (`.opencode/`) and
+    `opencode.jsonc`, so Slate adds those only when OpenCode is picked. SLATE.md records the
+    answer as `Agent tools:` (`claude-code`, `copilot-cli`, `opencode`, comma separated). Tell
+    the user a tool can be added later: put it on that line and run `/slate:upgrade`.
 
-In refresh mode ask 8–13 only when `SLATE.md` doesn't answer them yet.
+In refresh mode ask 8–13 and 15 only when `SLATE.md` doesn't answer them yet. For 15, a project
+that already has `.opencode/plugins/slate/` uses OpenCode: recommend keeping it.
 
 ## Step 4: copy the board and create tickets.json (skip in refresh mode)
 
@@ -154,7 +230,9 @@ python3 kanban/board.py check
 
 If `board.py init` refuses, show its message and stop. Never write `tickets.json` yourself.
 
-Then set up OpenCode V2 support. A real install only contains `plugins/slate`, so build the
+Then set up OpenCode V2 support. Only when `Agent tools:` lists `opencode` (the user picked
+OpenCode in step 3, or you are running inside OpenCode); otherwise skip to "Then apply the
+answers" below and create no `.opencode/` folder. A real install only contains `plugins/slate`, so build the
 plugin folder from `ROOT` (skills, guard, board assets, templates, reference, upgrades,
 CHANGELOG and `plugin.json`) plus the OpenCode-only files in `ROOT/opencode`. Use the block for
 your shell; both replace the whole folder so an upgrade cannot leave old files behind.
@@ -247,7 +325,7 @@ python3 kanban/board.py export --json --statuses                # show the resul
       They hold one-time unlocks for hand edits (request, active, used, pending log), the lock
       board.py holds while it writes, and the running board server's address and log; none of
       them belong in git.
-- [ ] **OpenCode project config (always).** Create `opencode.jsonc` in the repo if missing; if it
+- [ ] **OpenCode project config** (only when `Agent tools:` lists `opencode`). Create `opencode.jsonc` in the repo if missing; if it
       exists, merge (keep every key; add `"SLATE.md"` to `instructions` if it isn't there):
       ```jsonc
       {
@@ -263,6 +341,93 @@ python3 kanban/board.py export --json --statuses                # show the resul
 - [ ] **Check:** `python3 kanban/board.py doctor --against "<ROOT>"` should report no `setup`
       problems once SLATE.md is written (run it again after step 5).
 
+## Step 4c: move the board into Jira (only when the user chose Jira in step 3)
+
+Do this after step 5 has written SLATE.md (with `Board source: local` for now; `connect` changes it).
+
+0. **Get Jira ready first — the user does this in Jira, once per team.** Show this checklist
+   and ask "Is all of this in place? (a) yes (b) not yet — I'll do it and come back". Stop on
+   (b): the board stays local until then, and nothing is lost.
+
+   ```
+   In Jira, before Slate connects
+   [ ] 1. A Jira Cloud site: https://<team>.atlassian.net (the free plan works; Jira Server /
+          Data Center isn't supported)
+   [ ] 2. A Jira Software project (Kanban or Scrum template), so it has Story, Bug and Epic.
+          Team-managed is easiest: its project admin can add Slate's columns.
+          Company-managed: adding columns needs a Jira admin (or map them, step 4 below).
+   [ ] 3. The person connecting is an admin of that project ("Administer projects"; Slate
+          keeps the board's settings in a project property). Company-managed: adding the
+          columns also needs a Jira admin, once (or map them, step 4 below).
+   [ ] 4. Everyone who will use the board has a Jira account on the site, can see the project,
+          and is "assignable" there (Browse, Create, Edit, Transition, Assign, Comment).
+   [ ] 5. Each person makes their own API token:
+          https://id.atlassian.com/manage-profile/security/api-tokens
+          with "Create API token" (NOT "with scopes"), expiry 1-365 days
+          (the token stays on their machine; never paste it into the chat)
+   ```
+
+   Ask which kind the project is: "(a) team-managed (b) company-managed (c) not sure". Not
+   sure: in Jira, the project's sidebar shows "You're in a team-managed project" at the bottom
+   for team-managed ones.
+
+1. **Sign in — the user does this, never you.** Ask: "Please sign in to Jira from
+   a separate terminal window (Terminal, iTerm, a VS Code terminal or a new tmux pane; the agent's `!` prompt can't type answers): `cd <project folder>`, then
+   `python3 kanban/board.py jira login --site <site>`. It asks for your email and an
+   API token (make one at https://id.atlassian.com/manage-profile/security/api-tokens with
+   'Create API token', not 'with scopes')." Never ask for the token, never read
+   `~/.slate/credentials.json` (the guard hook blocks it). Then
+   `python3 kanban/board.py jira whoami --site <site>` to confirm.
+   **Check Jira is ready:** `python3 kanban/board.py jira check --site <site> --project <KEY>`
+   (read-only). Go through each `todo` line with the user: missing permissions, not assignable,
+   columns only a Jira admin may add (offer the `Jira statuses:` mapping instead), or not a
+   project admin (connecting needs one: ask who is). Continue only when it ends with "Ready to
+   connect", or the user says to go on knowing what's missing.
+2. **Move existing tickets?** Only if the board already has tickets: "Move the <N> tickets on
+   the Slate board into Jira? (a) yes — every ticket, its history and ticks move (b) no — start
+   the Jira board empty (kanban/tickets.json stays in git history)".
+3. **Preview:** `python3 kanban/board.py jira connect --site <site> --project <KEY> --migrate
+   yes|no --dry-run`. Show the user what it will create (statuses, epics for phases, issues)
+   and that existing Jira issues come in as drafts. Ask "Connect now?".
+4. On a yes: the same command without `--dry-run`. Refusals:
+   - "already has a Slate board" → ask "Use the board that's already in <KEY>?"; on a yes add
+     `--join`.
+   - Jira admin rights needed (to create statuses) → show the steps it prints for an admin, or
+     offer to map columns onto existing statuses with a `Jira statuses:` line in SLATE.md
+     (e.g. `Jira statuses: review=In Review`), then run `connect` again.
+5. `python3 kanban/board.py doctor` and `status`; regenerate `## Workflow` (step 5). SLATE.md
+   (now `Board source: jira`) and the removal of `kanban/tickets.json` must be committed and pushed,
+   so teammates' clones use the Jira board. Then show **what each teammate does, once per
+   machine**:
+
+   ```
+   Each person, once
+   [ ] Has a Jira account with access to <KEY> (a Jira admin invites them)
+   [ ] git pull (brings SLATE.md with Board source: jira); Slate plugin at this version or newer
+   [ ] Makes an API token: https://id.atlassian.com/manage-profile/security/api-tokens
+   [ ] Signs in, in a separate terminal window: python3 kanban/board.py jira login
+       (not at the agent's ! prompt, which can't type answers; never paste the token in a chat)
+   [ ] Checks: python3 kanban/board.py jira check  (everything "ok")
+   [ ] On the team list, so planning can suggest them as an owner by role: /slate:init asks
+       only their role and runs add-member me (a project admin runs the add-member line it
+       prints when they lack Administer projects)
+   Easiest: they run /slate:init in their clone; it walks them through all of this.
+   Later: token expired → jira login again · new machine → sign in again · leaving → jira logout
+   ```
+6. **After connecting, in Jira (company-managed projects only):** the new statuses appear on
+   the Jira board under "Unmapped statuses" until a board admin drags each one into a column
+   (Board settings → Columns). Until then those cards are hidden on Jira's own board. Slate's
+   commands and board page work either way. Team-managed projects need nothing: each status
+   is a column already.
+7. **Team members:** offer `add-member me --role "<role>"` for the person connecting (their Jira
+   name and login email), then `add-member "<name>" --role "<role>" --email <their Jira email>` for
+   each other person. The email must find exactly one Jira user who can be assigned issues in the
+   project (or, without an email, their full Jira name); a refusal names who matched, so ask the
+   user which one and run it again. Nothing is saved until it matches.
+8. **Keep the tags:** tell the user that the `[ID]` at the start of a Jira title and the
+   `slate` / `slate-<ID>` labels are how Slate recognises its issues. Removing them is reported,
+   and the next change to the ticket puts them back.
+
 ## Step 5: write SLATE.md
 
 Copy `ROOT/templates/SLATE.md` to `SLATE.md` and replace every `{{…}}` placeholder:
@@ -276,6 +441,11 @@ Copy `ROOT/templates/SLATE.md` to `SLATE.md` and replace every `{{…}}` placeho
 - `{{BRANCH_PATTERN}}`: `slate/<id>-<slug>` unless the user chose another
 - `{{PYTHON_CMD}}`: the Python command (`python3`, `python` or `py -3`)
 - `{{BOARD_SERVER}}`: `auto` or `off`; `{{BOARD_PORT}}`: the port (default `8088`)
+- `{{AGENT_TOOLS}}`: the answer to step 3 question 15, e.g. `claude-code` or
+  `claude-code, copilot-cli, opencode`
+- `{{BOARD_SOURCE}}`: `local` (also when the user chose Jira: `jira connect` in step 4c changes
+  it), or `both`. With `both`, add three lines right after it: `Board primary: jira` or
+  `Board primary: local` (the user's answer), `Jira site: <site>` and `Jira project: <KEY>`.
 - `{{WORKFLOW}}`: fill everything else first and save `SLATE.md` (the generator reads its
   `Python:` line), then run `python3 kanban/board.py workflow --markdown` and replace the
   **whole** `## Workflow` section — from its heading to the next `##` heading — with that output
@@ -376,8 +546,10 @@ In GitHub Copilot CLI the card shows in every mode, even Autopilot with Allow al
 - [ ] No ticket was created, edited or deleted
 - [ ] Merge driver installed (git repos) and `.gitignore` has `kanban/.slate-unlock*.json`,
       `kanban/.slate-write.lock`, `kanban/.slate-serve.json`, `kanban/.slate-serve.log`
-- [ ] `.opencode/plugins/slate/` holds `index.js`, the guard, skills and board assets;
-      `.opencode/commands/slate-*.md` exists; `opencode.jsonc` has `instructions: ["SLATE.md"]`
+- [ ] With `opencode` in `Agent tools:`: `.opencode/plugins/slate/` holds `index.js`, the guard,
+      skills and board assets; `.opencode/commands/slate-*.md` exists; `opencode.jsonc` has
+      `instructions: ["SLATE.md"]`. Without it: no `.opencode/` folder and no `opencode.jsonc`
+      were created.
 - [ ] `SLATE.md` has `Python:`, `Board server:`, `Board port:`, a filled `## Workflow` and a
       `## Slate updates` line; `python3 kanban/board.py doctor --against "<ROOT>"` shows no
       `setup` problems

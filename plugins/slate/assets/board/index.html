@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="slate-version" content="0.5.0" />
+<meta name="slate-version" content="0.6.0" />
 <link rel="icon" href="data:," />
 <title>Slate board</title>
 <style>
@@ -490,6 +490,9 @@ footer.site { padding: 6px 14px 20px; color: var(--faint); font-size: 11.5px; te
 .check.on .ctext > span.tag-local { text-decoration: none; color: var(--accent); }
 .ut.local { border-style: dotted; border-width: 2px; }
 .chip.claim { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); cursor: default; font-weight: 600; }
+.chip.owner { color: var(--muted); border-color: var(--border-strong); background: var(--panel-2); cursor: default; }
+.ownerline { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.ownerline b { color: var(--text); }
 .col.no-drop { opacity: .5; }
 .col.no-drop.drop { border-color: var(--warn); background: var(--warn-bg); opacity: .8; }
 select.status option:disabled { color: var(--faint); }
@@ -566,6 +569,7 @@ select.status option:disabled { color: var(--faint); }
     <details class="fd" id="fdArea"><summary>Area <span class="count" hidden>0</span></summary><div class="menu"></div></details>
     <details class="fd" id="fdPrio"><summary>Priority <span class="count" hidden>0</span></summary><div class="menu"></div></details>
     <details class="fd" id="fdStatus"><summary>Status <span class="count" hidden>0</span></summary><div class="menu"></div></details>
+    <details class="fd" id="fdOwner"><summary>Owner <span class="count" hidden>0</span></summary><div class="menu"></div></details>
     <label class="inline"><input type="checkbox" id="fReady" /> Ready to start only</label>
     <label class="inline"><input type="checkbox" id="fHideDone" /> Hide done</label>
     <label class="inline" id="sortWrap">Sort
@@ -588,7 +592,7 @@ select.status option:disabled { color: var(--faint); }
 
 <div id="bannerHost"></div>
 <main id="main"></main>
-<footer class="site" id="siteFoot">Slate v0.5.0</footer>
+<footer class="site" id="siteFoot">Slate v0.6.0</footer>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <div id="drawerHost"></div>
@@ -605,7 +609,7 @@ select.status option:disabled { color: var(--faint); }
  * never exported and never written to the overlay.
  * ------------------------------------------------------------------ */
 
-var SLATE_VERSION = "0.5.0";
+var SLATE_VERSION = "0.6.0";
 var POLL_FAST_MS = 5000;        // while things change or the viewer is active
 var POLL_SLOW_MS = 30000;       // after IDLE_MS without a change or an interaction
 var IDLE_MS = 180000;
@@ -646,13 +650,14 @@ var state = {
   statuses: [],
   areas: [],
   priorities: [],
+  owners: [],         // every owner on the board plus the team list (meta.members), then NOBODY
   userTestAreas: DEFAULT_USER_TEST_AREAS.slice(),
   repoUrl: "",
   overlay: {},
   view: "board",
   sort: "rank",
   search: "",
-  filters: { phase: [], area: [], priority: [], status: [] },
+  filters: { phase: [], area: [], priority: [], status: [], owner: [] },
   readyOnly: false,
   hideDone: false,
   openId: null,
@@ -1168,7 +1173,16 @@ function normalise(data, preview) {
   state.areas = uniq((meta.areas || []).concat(flat(state.tickets.map(function (t) { return t.areas; }))));
   state.priorities = uniq((meta.priorities || [])
     .concat(state.tickets.map(function (t) { return t.priority; })).filter(Boolean));
+  var team = arr(meta.members).map(function (m) { return m && typeof m.name === "string" ? m.name : ""; });
+  state.owners = uniq(state.tickets.map(ownerOf).concat(team).filter(Boolean))
+    .sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }).concat([NOBODY]);
 }
+
+// The ticket's owner (who should build it; on a Jira board, the issue's assignee), or "".
+var NOBODY = "\u0000nobody";
+function ownerOf(t) { return t && typeof t.owner === "string" ? t.owner.trim() : ""; }
+function labelOwner(v) { return v === NOBODY ? "Nobody" : v; }
+function ownerMatches(t, v) { return v === NOBODY ? !ownerOf(t) : ownerOf(t) === v; }
 
 function savedTickets() { return state.tickets.filter(function (t) { return !isPreview(t); }); }
 function phaseById(id) { return state.phases.filter(function (p) { return p.id === id; })[0]; }
@@ -1177,7 +1191,7 @@ function phaseById(id) { return state.phases.filter(function (p) { return p.id =
 
 function matchesSearch(t, q) {
   if (!q) return true;
-  var hay = [t.id, t.title, t.summary, t.story, t.description, (t.labels || []).join(" ")]
+  var hay = [t.id, t.title, t.summary, t.story, t.description, (t.labels || []).join(" "), ownerOf(t)]
     .join(" ").toLowerCase();
   return hay.indexOf(q) !== -1;
 }
@@ -1188,6 +1202,7 @@ function passes(t) {
   if (f.phase.length && f.phase.indexOf(t.phase) === -1) return false;
   if (f.priority.length && f.priority.indexOf(t.priority) === -1) return false;
   if (f.status.length && f.status.indexOf(statusOf(t)) === -1) return false;
+  if (f.owner.length && !f.owner.some(function (v) { return ownerMatches(t, v); })) return false;
   if (f.area.length) {
     var hit = (t.areas || []).some(function (a) { return f.area.indexOf(a) !== -1; });
     if (!hit) return false;
@@ -1201,7 +1216,7 @@ function visible() { return state.tickets.filter(passes); }
 
 function activeFilterCount() {
   var f = state.filters;
-  return f.phase.length + f.area.length + f.priority.length + f.status.length
+  return f.phase.length + f.area.length + f.priority.length + f.status.length + f.owner.length
     + (state.readyOnly ? 1 : 0) + (state.hideDone ? 1 : 0);
 }
 
@@ -1723,6 +1738,12 @@ function cardChips(t) {
     box.appendChild(b);
   }
   fixesOf(t).forEach(function (id) { box.appendChild(jumpChip("fix", "fixes " + id, id)); });
+  var ow = ownerOf(t);
+  if (ow) {
+    var oc = el("span", "chip owner", "owner: " + ow);
+    oc.title = ow + " owns this ticket (who should build it)";
+    box.appendChild(oc);
+  }
   var cl = claimOf(t);
   if (cl) {
     var ch = el("span", "chip claim", "on: " + cl.by);
@@ -1908,6 +1929,7 @@ function orderRow(t) {
   if (prr) deps.appendChild(prChip(prr));
   if (isBug(t)) deps.appendChild(el("span", "chip bug", "bug"));
   fixesOf(t).forEach(function (id) { deps.appendChild(jumpChip("fix", "fixes " + id, id)); });
+  if (ownerOf(t)) deps.appendChild(el("span", "chip owner", "owner: " + ownerOf(t)));
   var rcl = claimOf(t);
   if (rcl) deps.appendChild(el("span", "chip claim", "on: " + rcl.by));
   if (localStatus(t)) deps.appendChild(el("span", "tag-local", "local only"));
@@ -2600,6 +2622,13 @@ function renderDrawer(fresh) {
       nOpen ? "waiting on " + nOpen + (nOpen === 1 ? " ticket" : " tickets") : "ready to start"));
   }
   head.appendChild(meta);
+  if (!isPreview(t)) {
+    var oline = el("div", "ownerline");
+    oline.id = "ownerLine";
+    oline.appendChild(document.createTextNode("Owner: "));
+    oline.appendChild(el("b", null, ownerOf(t) || "Nobody yet"));
+    head.appendChild(oline);
+  }
   var cline = claimLine(t);
   if (cline) head.appendChild(cline);
   var cact = cancelAction(t);
@@ -2720,6 +2749,7 @@ function buildMenu(detailsId, key, values, labelFn) {
       if (key === "area") return (t.areas || []).indexOf(v) !== -1;
       if (key === "status") return statusOf(t) === v;
       if (key === "priority") return t.priority === v;
+      if (key === "owner") return ownerMatches(t, v);
       return t.phase === v;
     }).length;
     lab.appendChild(el("span", "dim", n));
@@ -3196,6 +3226,7 @@ function render() {
   buildMenu("fdArea", "area", state.areas);
   buildMenu("fdPrio", "priority", state.priorities);
   buildMenu("fdStatus", "status", state.statuses, labelStatus);
+  buildMenu("fdOwner", "owner", state.owners, labelOwner);
 
   updateChrome();
   if (state.openId) renderDrawer(false);
@@ -3455,7 +3486,7 @@ function wire() {
   $("#fHideDone").addEventListener("change", function (e) { state.hideDone = e.target.checked; render(); });
 
   $("#clearFilters").addEventListener("click", function () {
-    state.filters = { phase: [], area: [], priority: [], status: [] };
+    state.filters = { phase: [], area: [], priority: [], status: [], owner: [] };
     state.readyOnly = false;
     state.hideDone = false;
     $("#fReady").checked = false;

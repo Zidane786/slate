@@ -7,6 +7,170 @@ nothing). Merging a version bump into `main` publishes a GitHub Release with tha
 section. Each section lists only what changed since the previous version, and a released
 section is never edited afterwards (CI enforces both).
 
+## 0.6.0 — 2026-12-07
+
+Board schema **3** (unchanged; `meta.members` and a ticket's `owner` are new optional fields).
+
+### Highlights
+
+- **A team can share one Slate board in Jira.** `/slate:init` and `/slate:upgrade` ask where the
+  board lives: the Slate board (`kanban/tickets.json` in git, as before), Jira, or both. On a Jira
+  board, claims, moves, notes and ticks reach everyone at once. Every board command, the board
+  page and every Slate rule work the same. It uses Jira's REST API from `board.py` itself, so
+  there is no extra service or package to install.
+- **Team members and owners.** The board knows who is on the team and what each person does. A
+  ticket can have an owner, and planning suggests owners by role ("the game developer does
+  this").
+- **Only the AI tools you use.** `/slate:init` asks whether the team uses Claude Code, GitHub
+  Copilot CLI or OpenCode, and adds OpenCode's files only when someone will use OpenCode.
+
+### Added
+
+- `board.py jira login | logout | whoami | check | connect | disconnect | statuses | adopt`.
+  - `check` is read-only and says what is in place in Jira and what to ask for: login, project
+    (team- or company-managed), issue types, permissions, assignable, columns and who may add
+    them, the board, and the team list.
+  - `connect --dry-run` previews the move. `connect` creates Slate's columns as Jira statuses (or
+    maps them onto existing ones with SLATE.md `Jira statuses:`), makes an epic for each phase,
+    and makes one issue per ticket, titled `[ACME-014] Title` with labels `slate` and
+    `slate-ACME-014`.
+  - Each issue has a readable description and "blocks" links for dependencies. Its full Slate
+    data is kept in a hidden issue property.
+  - Existing Jira issues come in as drafts.
+  - `--migrate yes|no` decides whether the current tickets move. `--join` uses a board that
+    is already in the project. `disconnect` brings the board back to `tickets.json` unchanged.
+- SLATE.md settings: `Board source: local | jira | both`, `Board primary: jira | local` (with
+  both: the main board, which commands read first; init and upgrade ask it), `Jira site:`, `Jira project:`,
+  `Jira match:` (how an issue is paired with a ticket: hidden data, Jira key, label, title, in
+  that order by default), `Jira statuses:` and `Jira priorities:`.
+- Changes made in Jira come back to the board:
+  - title, status, assignee, priority and epic, plus comments as history notes;
+  - a move that skipped a Slate gate (done without a merged PR) is reported with an
+    `ask the user:` line and never undone;
+  - a move that breaks a Slate rule (a required user test not passed) is put back and
+    reported;
+  - `status` shows these under "From Jira", and `doctor` adds `jira-login-missing`,
+    `jira-unreachable`, `jira-statuses-missing`, `jira-untagged`, `jira-changed` and
+    `jira-not-on-board`.
+- A Jira issue key works anywhere a ticket id does. Two people claiming the same ticket at once:
+  the later write notices the change in Jira, reruns on the fresh board and refuses the claim; if
+  both land at the same moment, each reads the assignee back and the one Jira didn't keep is told.
+- A write that stops half-way says what reached Jira, and the next change to a half-written ticket
+  finishes it. A `jira connect` that stopped half-way carries on when run again, without making
+  issues or epics twice. Labels and descriptions people wrote in Jira are kept.
+- `members`, `add-member`, `edit-member`, `remove-member`, `assign ID --to NAME|me | --nobody`,
+  `new --owner`, `next --mine`. On a Jira board, `me` is your Jira name, the owner is the
+  issue's assignee, and a new ticket is owned by whoever creates it.
+- The board page works on a Jira board: it shows the Jira board and saves clicks to Jira, picking
+  up changes made in Jira within a few seconds.
+- The board page shows who owns each ticket: on its card, in its details ("Owner: Sam" or "Nobody
+  yet"), and through an Owner filter (everyone who owns a ticket, the team list, and Nobody).
+  Search finds tickets by owner too.
+- On a Jira board, the next command always sees what the last one did, although Jira's search
+  catches up a few seconds late. Slate remembers the issues it changed in the last 10 minutes
+  (ids only, in `~/.slate/recent.json`) and asks Jira for their latest state. Two tickets made
+  back to back no longer risk getting the same id. A search that keeps sending the same page is
+  refused instead of looping.
+- Tests: a fake Jira server (`tests/fake_jira.py`) with failure injection. There are tests for
+  every Jira request and answer (good, empty, 401, 403, 404, 400 with Jira's messages, HTML
+  error pages, non-JSON, rate limits and busy answers retried, unreachable, pagination), for
+  every command in both modes, and for the guard.
+- Joining a Jira board: a teammate who isn't signed in sees "this board lives in Jira and you're
+  not signed in yet; run /slate:init" at session start, and `/slate:init` walks them through the
+  API token (made without scopes), `jira login`, `jira check` and the team list.
+- `TEST.md` level 7: a hands-on check against a real Jira Cloud site.
+- Jira issue types: bug tickets become Jira Bugs, and SLATE.md `Jira issue types: story=Task,
+  bug=Defect, spike=Spike` maps ordinary tickets, phases (`epic=`) and labelled tickets onto the
+  project's own type names. A type the project lacks is never a failed create: those tickets are
+  the story type until it exists. `jira check` says how to add a missing type: the clicks in a
+  team-managed project (Jira has no API for it), or `jira statuses --create` for a Jira admin of
+  a company-managed project, which creates the type and adds it to the project's issue type
+  scheme (`jira connect` does too). An issue whose type is changed in Jira to a mapped type gets
+  that label.
+- Every issue type's own workflow gets Slate's columns: `jira statuses` lists the workflows that
+  lack them, and `--create` (or `connect`) adds them, each reachable from any status, to those
+  workflows only. A Bug type added later can use every column.
+- Jira sub-tasks, read only: `show <ID>` lists the ticket's sub-tasks (key, title, status,
+  assignee). Slate never creates, edits, moves or stores them, and `doctor` and `jira adopt` no
+  longer treat them as issues missing from the board.
+- Everyone on the team list, matched to their Jira account. `add-member me --role ROLE` adds
+  the person running it: on a Jira board their Jira name and login email, on a local board git's
+  user.name and user.email. On a Jira board `add-member` and `edit-member --email` check that the
+  email (or the name) finds exactly one Jira user who can be assigned issues in the project, and
+  refuse with who matched otherwise; nothing is saved. Without "Administer projects" the refusal
+  prints the exact `add-member` line for a project admin. `me` (`assign --to me`, `new --owner
+  me`, `next --mine`, `jira check`) is matched to a team member by email first, then name, so a
+  member listed under another name is still found and still gets the right Jira account.
+  `members --me [--json]` says, read-only, whether you are on the list. `/slate:init` always asks
+  who is on the team (one person is fine), a teammate joining a Jira board is asked only their
+  role, `/slate:upgrade` asks when the team list is empty, and `/slate:work` and `/slate:status`
+  offer once to add you when you aren't on it.
+
+### Changed
+
+- `/slate:init` and `/slate:upgrade` ask where the board lives and who is on the team. A Jira
+  board is set up through `jira connect --dry-run` first.
+- `/slate:init` asks which AI coding tools the team uses and records them in SLATE.md
+  (`Agent tools: claude-code, copilot-cli, opencode`). OpenCode's files (`.opencode/`,
+  `opencode.jsonc`) are set up only when OpenCode is picked, and `/slate:upgrade` refreshes them
+  only for projects that use it. A project set up earlier keeps its OpenCode files and is asked
+  once. To add a tool later, put it on the line and run `/slate:upgrade`.
+- `/slate:plan` asks who owns each ticket and suggests owners by role. `/slate:work` uses
+  `next --mine` on shared boards. `/slate:status` reports "From Jira" changes. `/slate:sync`
+  explains that a Jira board needs no syncing.
+- `show` prints the owner and the Jira key. `edit ID owner=…` points to `assign`.
+- Adding columns in Jira sends the workflow update as Jira's API reference describes it: every
+  status the workflow uses, the new ones with a fresh reference, and a transition to each from
+  any status.
+- A rejected Jira login says the token may have expired or been made "with scopes", and where to
+  make a new one. Changing the board's settings without "Administer projects" in Jira says who
+  to ask.
+
+### Fixed
+
+- Signing in to Jira works on a Mac whose Python came from python.org and trusts no certificates
+  yet (`CERTIFICATE_VERIFY_FAILED`). Slate then uses the certificates the Mac itself trusts.
+  Certificate checks are never switched off. A certificate problem it can't solve says how to fix
+  it (Install Certificates, another Python, or `SSL_CERT_FILE` for a company proxy). Windows and
+  Linux use their system certificates as before.
+- Every sign-in hint now says to run `jira login` in a separate terminal window. The agent's `!`
+  prompt can't type answers, so the login can't run there.
+- The board page follows the board. `jira connect` and `jira disconnect` restart a running board
+  page server on its port, so the open page shows the board from its new place (reload it).
+  `serve --ensure` also restarts a server that shows the board from its old place, or that
+  doesn't say where its board lives (one started by an older Slate). `kanban/.slate-serve.json`
+  and `/api/info` now say where the board lives (`storage`).
+- A restarted board page gets its usual port back. On macOS and Linux, connections closed a
+  moment ago made a free port look taken, so the page moved to the next port for a minute. On
+  Windows, a port another program listens on for every address (`0.0.0.0`) is still seen as taken.
+- `serve --ensure` no longer calls a slow board page "stale". On a Jira board the page checks Jira
+  before it answers, so `--ensure` gave up on it, dropped its record, and `serve --stop` then
+  couldn't find it. It now waits for a slow page.
+- The guard no longer refuses reading the board over HTTP with `curl -o FILE` or `wget -O FILE`
+  (for example `curl -s -o /dev/null http://127.0.0.1:8088/tickets.json` after restarting the
+  board page). Downloading over `kanban/tickets.json` itself is still refused.
+
+### Security
+
+- The Jira login (`~/.slate/credentials.json`, owner-only permissions, or `SLATE_JIRA_EMAIL` /
+  `SLATE_JIRA_TOKEN`) is typed by the person in their own terminal and never printed. The
+  guard hook now stops agents from reading or changing it, by Read, Grep, Bash, PowerShell,
+  Edit or Write in Claude Code, `view` in Copilot CLI, and read, edit or shell in OpenCode.
+- Only `https://` Jira sites are accepted (plain `http://` only for localhost).
+- `SLATE_JIRA_EMAIL` / `SLATE_JIRA_TOKEN` are sent only to Jira Cloud sites (`*.atlassian.net`), unless
+  `SLATE_JIRA_SITE` names another site. A `Jira site:` line in a cloned repo can't send them elsewhere,
+  and a redirect to another host is refused rather than followed with the login.
+- The guard also stops searches over the home folder, `~/.slate` in any form, and commands that print
+  every environment variable (`env`, `printenv`, `export -p`, PowerShell's `env:` drive).
+
+### Upgrade notes
+
+Run `/slate:upgrade` in each project. It asks where the board should live and, optionally, who is
+on the team. A board that stays local needs nothing else and makes no Jira calls. To move a
+board into Jira, each person runs `python3 kanban/board.py jira login` once in their own terminal,
+then `jira connect --dry-run` shows the move before anything changes. In OpenCode, the upgrade
+refreshes `.opencode/plugins/slate/`; restart OpenCode afterwards.
+
 ## 0.5.0 — 2026-11-23
 
 Board schema **3** (unchanged).

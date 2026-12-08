@@ -1,4 +1,4 @@
-<!-- slate v0.5.0 · written by /slate:init, safe to edit values -->
+<!-- slate v0.6.0 · written by /slate:init, safe to edit values -->
 # Slate: how we plan and build in {{PROJECT}}
 
 > This is the project's living context for Slate. Every Slate command reads it first, and
@@ -17,10 +17,26 @@ Board: `kanban/` · prefix `{{PREFIX}}` · open it with `{{PYTHON_CMD}} kanban/b
 Python: `{{PYTHON_CMD}}`
 Board server: {{BOARD_SERVER}}
 Board port: {{BOARD_PORT}}
+Board source: {{BOARD_SOURCE}}
+Agent tools: {{AGENT_TOOLS}}
 
 <!-- Python: the command that runs board.py here (python3, python or py -3); every Slate command uses it.
      Board server: auto = Slate commands start the board page server when needed (never twice); off = you open it yourself.
-     Board port: the preferred port; a taken port moves to the next free one. -->
+     Board port: the preferred port; a taken port moves to the next free one.
+     Agent tools: which AI coding tools the team uses with Slate (claude-code, copilot-cli, opencode). OpenCode's
+     files (.opencode/, opencode.jsonc) are set up only when opencode is listed; add a tool here, then run
+     /slate:upgrade.
+     Board source: where the board lives. local = kanban/tickets.json in git; jira = a Jira project, shared by the
+     whole team at once (`kanban/board.py jira connect` writes the `Jira site:` and `Jira project:` lines below);
+     both = kept in tickets.json and in Jira (the two-way sync comes in a later version; until then it works like local).
+     Board primary (with both): jira or local = the main board. Commands read and write it first and look in the
+     other only for what it lacks; kanban/tickets.json stays committed in git either way, and changes made on it
+     offline or by people without Jira access reach Jira through the sync.
+     Optional Jira lines: `Jira match: property, key, label, title` (how an issue is paired with a ticket, in order),
+     `Jira statuses: review=Code review` (use an existing Jira status for a column), `Jira priorities: P0=Blocker`,
+     `Jira issue types: story=Task, bug=Defect, spike=Spike` (the Jira issue type for ordinary tickets, for tickets
+     with a label, and `epic=` for phases; bug=Bug is built in).
+     Each person signs in once, in their own terminal: `kanban/board.py jira login`. -->
 
 ## Commands
 lint `{{LINT_CMD}}` · test `{{TEST_CMD}}` · types `{{TYPECHECK_CMD}}`

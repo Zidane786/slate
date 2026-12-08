@@ -123,9 +123,20 @@ export default {
     // The same guard, through OpenCode's permission decisions.
     await ctx.permission.hook("evaluate", async (event) => {
       const action = event.action
-      if (action !== "edit" && action !== "write" && action !== "shell") return
+      const reads = ["read", "grep", "glob", "list"]
+      if (action !== "edit" && action !== "write" && action !== "shell" && !reads.includes(action)) return
       const resources = Array.isArray(event.resources) ? event.resources.map(String) : []
       if (!resources.length) return
+
+      // The Jira login (~/.slate/credentials.json) is never read or searched by the agent.
+      if (reads.includes(action)) {
+        const d = guard({ tool: "read", cwd: project, resources }, py)
+        if (d.action === "deny") {
+          event.effect = "deny"
+          event.message = d.reason
+        }
+        return
+      }
 
       if (action === "shell") {
         let verdict = ALLOW

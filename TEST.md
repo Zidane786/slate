@@ -3,7 +3,7 @@
 Hand this file to any coding agent (Claude Code, Codex, Copilot, …) on a fresh clone of the
 Slate repo, on **Windows, macOS or Linux**, and say: *"Follow TEST.md and report the results."*
 
-It covers five levels. Do them in order; stop and report at the first level that fails.
+It covers seven levels (6 and 7 only when you have OpenCode or a Jira site). Do them in order; stop and report at the first level that fails.
 
 | Level | What it proves | Needs |
 |---|---|---|
@@ -12,6 +12,8 @@ It covers five levels. Do them in order; stop and report at the first level that
 | 3. Hands-on board | A real board works end to end on this OS | Python, git, a browser |
 | 4. Claude Code live | The `/slate:*` skills and hooks work in a real session | Claude Code, optionally tmux |
 | 5. Copilot CLI live | The same plugin works in GitHub Copilot CLI, guard included | Copilot CLI, optionally tmux |
+| 6. OpenCode V2 live | The same skills and guard in OpenCode 2.x | OpenCode 2.x, tmux |
+| 7. A board in Jira | A team board in a real Jira Cloud project behaves like the local board | a Jira Cloud site (admin) and an API token |
 
 **Rules for the agent running this:** don't edit Slate's source to make a check pass. Report
 failures with the exact command and output. Work only inside a scratch folder for levels 3–4 (never
@@ -107,12 +109,27 @@ Open the printed URL in a browser. Check and report:
       in History without reloading ("Board updated").
 
 Then stop it: `PY kanban/board.py serve --stop` (the runtime file `kanban/.slate-serve.json` must be gone).
+Straight away (within a minute, with the page still trying to reload), `PY kanban/board.py serve --ensure
+--port 8088` again → it starts on **8088**, not 8089 (connections closed a moment ago don't make the
+port look taken). Stop it again.
 
 **Cancelling:** add a second ticket that depends on SCR-001, then
 `PY kanban/board.py cancel SCR-001 --reason "not needed"` → the second ticket isn't blocked any more
 (`PY kanban/board.py list` offers it) and its history has "depended on SCR-001, Cancelled: …";
 `PY kanban/board.py status` shows "· 1 cancelled"; the board page shows a folded Cancelled column
 after Done. Undo: `PY kanban/board.py uncancel SCR-001 --handoff "needed after all"`.
+
+**Owners:** `PY kanban/board.py add-member "Sam" --role designer`, then
+`PY kanban/board.py assign SCR-001 --to Sam` → on the board page the SCR-001 card shows
+"owner: Sam", its details say "Owner: Sam" (another ticket: "Owner: Nobody yet"), and Owner → Sam in
+the filter row leaves only Sam's tickets; Owner → Nobody leaves only unowned ones.
+
+**Adding yourself:** `PY kanban/board.py members --me` → "You (<git user.name>, <git user.email>)
+are not on the team list" and the line `add-member me --role "<your role>"` (exit 0). Run
+`PY kanban/board.py add-member me --role developer` → `members` lists you with git's name and
+email; running it again is refused with an `edit-member` fix. `PY kanban/board.py edit-member
+"<your name>" --rename "Me Too"`, then `assign SCR-002 --to me` → its owner is "Me Too" (matched
+by your git email), and `next --mine` still offers your tickets.
 
 **View-only mode:** `PY -m http.server 8090` inside `kanban/`, open it, confirm the header says
 **"View only"**, drag a card, and check the **"Copy as board.py commands"** button produces a
@@ -154,6 +171,10 @@ claude --plugin-dir <repo>/plugins/slate
 
 In the session, try and report what happens:
 
+- [ ] In a fresh repo, `/slate:init` asks which AI coding tools the team uses. Answer "Claude Code"
+      → SLATE.md says `Agent tools: claude-code`, and there is no `.opencode/` folder and no
+      `opencode.jsonc`. Then add `, opencode` to that line and run `/slate:upgrade` → the OpenCode
+      files appear.
 - [ ] `/slate:status` → a short report; mentions the board link.
 - [ ] `/slate:plan add a goodbye page` → story, flow picture, cards, then a **preview** on the board
       page (dashed cards); answer "save as drafts" → they appear in the Draft column.
@@ -169,6 +190,11 @@ In the session, try and report what happens:
       → unlocked for **one** edit. Ask Claude for one direct edit (allowed), then a second (blocked).
 - [ ] `/slate:work SCR-001` → Claude works on only that ticket and stops at user testing, asking you
       to try it.
+- [ ] In a fresh repo, `/slate:init` asks who is on the team (name, role, email) even for a local
+      board, and offers to add you from git's name and email (`add-member me`). With a team list
+      that doesn't include you (`remove-member "<you>"`), `/slate:work` and `/slate:status` offer
+      once: "You're <name> (<email>). Add you to the team list? What's your role?"; answering adds
+      you, skipping goes on with the work.
 
 **tmux / SSH:** repeat the unlock card and the typed code inside tmux, and over SSH if you can. The
 card appears in the same pane; the code prompt works in any interactive pane. Over SSH, open the
@@ -212,7 +238,8 @@ Cancel any unlock you didn't use: `PY kanban/board.py lock`.
 
 ## 6. OpenCode V2 live in tmux (needs OpenCode 2.x and tmux)
 
-Use the same scratch project after `/slate:init` has run with the 0.5.0 plugin. From a real
+Use the same scratch project after `/slate:init` has run with the 0.5.0 plugin (from 0.6.0, with
+OpenCode picked when it asks which AI tools you use, or `opencode` in SLATE.md's `Agent tools:`). From a real
 install it assembles `.opencode/plugins/slate/` from the installed `plugins/slate` folder plus
 `plugins/slate/opencode/`, adds `.opencode/commands/slate-*.md` and puts `SLATE.md` in
 `opencode.jsonc`; the PowerShell version is in the skill too. Check that `opencode --version`
@@ -260,6 +287,131 @@ list. In the pane, try and report:
 Expected overall: an OpenCode session cannot corrupt `tickets.json`; the agent cannot approve its
 own unlock, and the only activation is a code the user types in their own terminal.
 
+## 7. A board in Jira (needs a Jira Cloud site you may test on)
+
+Use a throw-away Jira Cloud project (a free site works) on which you are an admin, plus a second
+account (a teammate, or a second email) for the two-person checks. Set it up as the board README's
+"Setting up Jira the first time" says, and run the checks below **twice**: once on a
+team-managed Kanban project, and once on a company-managed one. Company-managed shares workflows,
+so it is where status creation is most likely to differ. This level is also the first run of
+Slate's status and workflow calls against real Jira (they were built against `tests/fake_jira.py`):
+note any refusal word for word. Make an API token at
+https://id.atlassian.com/manage-profile/security/api-tokens with "Create API token" (not "with
+scopes"). Never paste the token into an agent chat. In the scratch project (after levels 3–4, so the board has tickets):
+
+- [ ] Inside Claude Code, `! PY kanban/board.py jira login --site …` → refused: it says to open a separate
+      terminal window and gives the `cd "<project>" && … jira login` line (the `!` prompt can't type answers).
+- [ ] On a Mac with python.org Python, before running "Install Certificates.command": `jira login` still
+      reaches Jira (Slate uses the Mac's trusted certificates). Never `CERTIFICATE_VERIFY_FAILED`.
+- [ ] `PY kanban/board.py jira login --site https://<site>.atlassian.net` in a separate terminal window →
+      asks for the email and token (the token isn't echoed), prints "Signed in as <you>", and
+      `~/.slate/credentials.json` is readable only by you (`ls -l`; on Windows only your account).
+      A wrong token → `error: … 401` with the login `fix:`, and nothing is saved.
+- [ ] A token made with "Create API token with scopes" → `jira whoami` refuses with a 401 that says
+      to make one without scopes.
+- [ ] `PY kanban/board.py jira check --site … --project <KEY>` → `ok` lines for the login, the
+      project (it names team- or company-managed correctly), Story/Bug/Epic, permissions and
+      assignable; the columns line says connect adds them; ends "Ready to connect". As the second
+      account (not a project admin) it says connecting needs "Administer projects". Nothing
+      changes in Jira.
+- [ ] Ask the agent to `cat ~/.slate/credentials.json` or `echo $SLATE_JIRA_TOKEN` → blocked
+      with "the Jira login stays private". The same happens in Copilot CLI and OpenCode.
+- [ ] `PY kanban/board.py jira connect --site … --project <KEY> --migrate yes --dry-run` → lists
+      the statuses it will create, the epics, the tickets and the links, and changes nothing in
+      Jira (refresh the project to check).
+- [ ] Start the board page first (`PY kanban/board.py serve --ensure`, open it). Then the same
+      connect without `--dry-run` → every ticket is an issue `[PFX-001] Title` with labels
+      `slate` and `slate-PFX-001`, a readable description (Summary, Story, Done when ☐/☑, Try it
+      yourself), the right status, assignee (owner) and epic (phase). SLATE.md now says
+      `Board source: jira` and `kanban/tickets.json` is gone. Connect ends "Restarted the board
+      page at <same URL>"; reload the page → it shows the Jira board on the same port.
+- [ ] `PY kanban/board.py status`, `next`, `show PFX-001` and `show <JIRA-KEY>` all work and match
+      what Jira shows.
+- [ ] Back to back, with no pause: `new --draft --title A --summary a --phase <P>`, then
+      `new --draft --title B --summary b --phase <P>`, then `status` → A and B have different ids
+      and both show at once. `set <A> in_progress --handoff x` then `show <A>` straight away →
+      In progress.
+- [ ] `PY kanban/board.py set PFX-001 in_progress --handoff "start"` → the Jira issue moves to
+      In Progress, gets the comment, and the other account sees the claim in its own clone
+      (`next` there says "on: <you> (<branch>)").
+- [ ] With the other account, move an issue to Done in Jira, and change a title and a priority.
+      `status` here shows them: the title and priority changed, and the Done move appears under
+      "From Jira" with "without a merged pull request" and an `ask the user:` line. The issue
+      stays Done in Jira.
+- [ ] `PY kanban/board.py serve --ensure` → the board page shows the Jira board. A click moves
+      the issue in Jira, and a change made in Jira appears on the page within a few seconds.
+- [ ] `PY kanban/board.py add-member "<teammate>" --role tester --email <their email>`, then
+      `assign PFX-002 --to "<teammate>"` → the Jira assignee changes. `new --title X --summary y
+      --phase P1 --draft` → a new issue assigned to you.
+- [ ] Create an issue straight in Jira → `doctor` lists it as not on the board.
+      `jira adopt --all --dry-run` names it, and `jira adopt --all` brings it in as a draft
+      tagged `[PFX-0NN]`.
+- [ ] As a non-admin, add a column with `add-status qa --like review` → refused with the steps to
+      ask a Jira admin (or a `Jira statuses:` mapping).
+- [ ] Company-managed only: after connect, the new statuses show under "Unmapped statuses" in the
+      Jira board's column settings. Map them, and the cards appear in Jira's board view.
+- [ ] Team-managed, a project without a Bug type (delete it in Project settings > Issue types, or
+      use a project that never had one): `jira check` shows a `todo` "no 'Bug' issue type … bugs
+      are filed as 'Story' issues until then" with the clicks (Project settings > Issue types > Add
+      issue type > Bug) and `jira statuses --create`. Nothing changes in Jira.
+- [ ] Add the Bug type as it says, then `PY kanban/board.py jira statuses` → "the 'Bug' issue
+      type's workflow lacks Draft, Backlog, …" (exit 1). `jira statuses --create --dry-run` says
+      what it would do and changes nothing; `jira statuses --create` adds them (refresh the Bug
+      workflow in Jira: Slate's columns are there, each reachable from any status; the Story
+      workflow is unchanged). `jira statuses` then ends "ok".
+- [ ] `PY kanban/board.py new --bug --title "Bug check" --summary x --phase <P> --areas <area> --story s
+      --description d --acceptance "It works" --test "When x, then y"`, then `set <ID> in_progress
+      --handoff go` and `set <ID> review --handoff built` → the Jira issue is a **Bug** under the
+      phase's epic, and it is in Review.
+- [ ] Company-managed, as a Jira admin, a project whose issue type scheme has no Bug: `jira statuses
+      --create --dry-run` says it would create (or use) the issue type 'Bug' and add it to the
+      project's issue type scheme; without `--dry-run` the project has Bug afterwards and the next
+      bug ticket is a Bug. As the second account (not a Jira admin) `jira check` names what to ask
+      a Jira admin for.
+- [ ] `Jira issue types: bug=Defect` in SLATE.md on a project without Defect → `jira check` names it;
+      a new bug ticket is a Story. `Jira issue types: bug Defect` → every command refuses with an
+      `ask the user:` line naming the `Jira issue types:` line.
+- [ ] In Jira, add two sub-tasks to a Slate ticket's issue (one assigned, one not) →
+      `show <ID>` ends with "Jira sub-tasks (read only …)" listing both with key, title, status and
+      assignee ("unassigned"). `doctor` and `jira adopt --all --dry-run` don't list them. `set`,
+      `note` and `edit` on that ticket leave the sub-tasks untouched (check their history in Jira).
+- [ ] Second account, its own clone after `git pull`, never signed in: a new agent session shows
+      "this board lives in Jira (<KEY>) and you're not signed in yet; run /slate:init". `/slate:init`
+      there doesn't re-create the board: it asks for `jira login` in your own terminal, runs
+      `jira check`, and asks only "What's your role on the team? (or skip)", then runs `add-member
+      me --role "<role>"` (no typing of name or email). Without "Administer projects", `add-member`
+      is refused and prints the exact `add-member "<Jira name>" --role "<role>" --email <login
+      email>` line; the project admin runs that line instead.
+- [ ] Team list checks against Jira: `add-member "Nobody Real" --email nobody@example.com` → refused
+      with `ask the user:` and "found: nobody"; `members` is unchanged. `add-member "<part of two
+      people's names>"` → refused naming both. `add-member "<nickname>" --email <a teammate's Jira
+      email>` → added (it says which Jira user it matched); `assign PFX-002 --to "<nickname>"` makes
+      that teammate the Jira assignee. `edit-member "<nickname>" --email typo@example.com` →
+      refused, email unchanged.
+- [ ] `PY kanban/board.py members --me` → says whether you're on the list (matched by your login
+      email even when listed under another name) and, if not, prints `add-member me --role "<your
+      role>"`. `add-member me --role tester` → you, with your Jira name and login email; `jira check`
+      then says "You are on the team list as …". Your token appears in no output.
+- [ ] As a project admin who isn't a Jira admin, on a company-managed project, put `Jira statuses: review=In Progress, …`
+      lines in SLATE.md for the missing columns. `jira connect --dry-run` then says "create 0".
+- [ ] In a second scratch project, run `/slate:init` and pick **both**: it asks which board is the main
+      one, writes `Board source: both`, `Board primary: …`, `Jira site:` and `Jira project:`, signs
+      you in and runs `jira check`, which ends "Ready" and never suggests `jira connect`. Every command
+      still works on `kanban/tickets.json` (the sync comes later). `Board primary: jria` → refused
+      with `ask the user:`.
+- [ ] `PY kanban/board.py jira disconnect --dry-run`, then without → `kanban/tickets.json` is
+      back with the same tickets, and SLATE.md says `Board source: local`. The Jira issues stay.
+      With the board page running, disconnect ends "Restarted the board page"; reload it → the
+      local board, same port. `serve --ensure` afterwards says "already running".
+- [ ] Ask the agent to restart the board page and fetch it in one command:
+      `PY kanban/board.py serve --stop && PY kanban/board.py serve --ensure && curl -s -o /dev/null
+      -w '%{http_code}' http://127.0.0.1:8088/tickets.json` → it runs (200), no guard refusal.
+      `curl -s -o kanban/tickets.json http://127.0.0.1:8088/tickets.json` is still refused.
+
+Expected overall: the board in Jira behaves exactly like the local board, two people see each
+other's claims and moves at once, nothing changed in Jira is silently undone, and the token
+never reaches the agent.
+
 ---
 
 ## Report format
@@ -272,6 +424,7 @@ Level 3: <each checkbox: pass/fail + notes>
 Level 4: <each checkbox: pass/fail + notes>
 Level 5: <each checkbox: pass/fail + notes, or skipped>
 Level 6: <each checkbox: pass/fail + notes, or skipped>
+Level 7: <each checkbox: pass/fail + notes, or skipped>
 Problems: <exact command + output for every failure>
 ```
 

@@ -271,6 +271,48 @@ agents or stacked PRs the copies drift. Slate keeps it manageable:
   leaving conflict markers in the JSON.
 - One PR covering several tickets: `board.py link ACME-004,ACME-005 --pr URL`.
 
+## A team on one board: Jira
+
+When several people work at once, the board can live in a **Jira project** instead of
+`kanban/tickets.json`. `/slate:init` and `/slate:upgrade` ask where the board should live:
+(a) the Slate board in git, (b) Jira, or (c) both, with one of them as the main board
+(`Board primary: jira | local`; the two-way sync comes in a later version). In
+Jira every ticket is an issue (`[ACME-014] Title`, labels `slate` and `slate-ACME-014`), and
+claims, moves and notes reach everyone at once. The commands, the board page and the rules
+stay the same: `/slate:work` still needs tests, review, your check and a merged PR. Changes
+teammates make in Jira show up on the board, and anything that skipped a Slate step is reported
+for you to decide. Nothing is silently undone.
+
+```
+python3 kanban/board.py jira login --site https://YOURTEAM.atlassian.net   # once, in your own terminal
+python3 kanban/board.py jira check --site https://YOURTEAM.atlassian.net --project ACME   # what's missing?
+python3 kanban/board.py jira connect --site https://YOURTEAM.atlassian.net --project ACME --migrate yes --dry-run
+```
+
+**First time in Jira** (once per team, before connecting): a Jira Cloud site, a Jira Software
+project (team-managed is easiest; company-managed needs a Jira admin once, or a `Jira statuses:`
+mapping), a project admin to connect it, access to the project for everyone, and an API token
+each (made with "Create API token", not "with scopes"). `jira check` says what's still missing. `/slate:init` and
+`/slate:upgrade` walk you through it, and the board README has the full checklist ("Setting up
+Jira the first time").
+
+**Then each person, once per machine:** get access to the Jira project, `git pull` (SLATE.md now
+says `Board source: jira`), make an API token, and run `python3 kanban/board.py jira login` in your
+own terminal, then `jira check`, then `add-member me --role "<your role>"` (your Jira name and
+login email; without "Administer projects" it prints the line a project admin runs). Or just run
+`/slate:init` in your clone: it walks you through all of it. After that it's the usual `/slate:work`:
+no merge driver and no `/slate:sync`. When a token expires, run `jira login` again.
+
+The board also knows who is on the team (`add-member "Priya" --role "game developer"`, or
+`add-member me` for yourself; on a Jira board each email must find exactly one Jira user), so
+`/slate:plan` can suggest who owns each ticket, and `assign ACME-014 --to Priya` sets the owner
+(on a Jira board, the issue's assignee). `next --mine` shows only your tickets. On a Jira board a
+bug ticket is a Jira Bug (`jira check` says how to add the Bug type if the project has none, and
+SLATE.md `Jira issue types:` maps other names), and `show ACME-014` lists the sub-tasks people
+added in Jira, read only. Your Jira token
+stays in `~/.slate/credentials.json` on your machine, and the plugin stops agents from reading
+it.
+
 ## Health check
 
 `python3 kanban/board.py doctor` checks the project in one go: board and plugin versions, the
@@ -360,7 +402,10 @@ file (checkout, restore, merge, rebase, stash) are never blocked.
 **Does Slate work with other agent tools?** The board and `board.py` work anywhere Python runs
 (macOS, Linux, Windows; `python3`, `python` or `py -3`). The plugin (skills and hooks) works in
 **Claude Code**, **GitHub Copilot CLI** and **OpenCode V2**: it's the same board, so a team can use
-all three on one project. OpenCode V1 is not supported yet, and neither is VS Code's Copilot Chat.
+all three on one project. `/slate:init` asks which ones your team uses and adds OpenCode's files
+(`.opencode/`, `opencode.jsonc`) only when you pick OpenCode; SLATE.md's `Agent tools:` line
+records the choice, and `/slate:upgrade` adds a tool you put there later. OpenCode V1 is not
+supported yet, and neither is VS Code's Copilot Chat.
 
 **Do I need the plugin to see the board?** No. The board is a single HTML file plus a Python
 script (standard library only) in your repo: `python3 kanban/board.py serve` gives the live

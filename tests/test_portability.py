@@ -58,3 +58,12 @@ def test_text_io_and_subprocess_name_an_encoding(path: Path) -> None:
             if t is not None and isinstance(t.value, ast.Constant) and t.value.value is True and not kw(c, "encoding"):
                 bad.append(f"line {c.lineno}: subprocess.{name}(text=True) without encoding=")
     assert not bad, f"{path.name}:\n  " + "\n  ".join(bad)
+
+
+@pytest.mark.parametrize("path", SCRIPTS, ids=lambda p: str(p.relative_to(REPO)))
+def test_no_python_3_10_only_calls(path: Path) -> None:
+    """Python 3.9 is supported: Path.write_text(newline=...) arrived in 3.10 (use open(..., newline=...))."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    bad = [f"line {c.lineno}: write_text(newline=...) needs Python 3.10" for c in calls(tree)
+           if fname(c) == "write_text" and kw(c, "newline")]
+    assert not bad, f"{path.name}:\n  " + "\n  ".join(bad)

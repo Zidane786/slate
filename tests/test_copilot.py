@@ -166,6 +166,22 @@ def test_powershell_reads_and_board_py_are_allowed(command: str) -> None:
     assert r.returncode == 0 and r.stdout == ""
 
 
+@pytest.mark.parametrize("command", [
+    "curl.exe -s -o NUL http://127.0.0.1:8059/tickets.json",
+    "py -3 kanban/board.py serve --ensure; curl.exe -s -o $env:TEMP\\board.json http://127.0.0.1:8059/tickets.json",
+    "Invoke-RestMethod http://127.0.0.1:8059/tickets.json",
+])
+def test_reading_the_board_over_http_is_allowed_in_powershell_and_bash(command: str) -> None:
+    for tool in ("PowerShell", "Bash"):
+        r = run_guard(pre(tool, {"command": command}))
+        assert r.returncode == 0 and r.stdout == "", (tool, command, r.stdout)
+
+
+def test_downloading_over_the_board_file_is_still_refused_under_copilot() -> None:
+    command = "curl.exe -s -o kanban/tickets.json http://127.0.0.1:8059/tickets.json"
+    assert denied(run_guard(pre("PowerShell", {"command": command}))).startswith(MESSAGE)
+
+
 def test_powershell_writes_are_refused_for_claude_code_too() -> None:
     r = run_guard(pre("PowerShell", {"command": "Set-Content kanban/tickets.json '{}'"}), copilot=False)
     assert r.returncode == 2 and r.stderr.strip().startswith(MESSAGE)

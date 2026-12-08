@@ -79,6 +79,13 @@ title) when you talk to the user.
    anything more. Show the warning and its `fix:` lines (`diff <ref>` to look, `sync --from
    <ref>` to bring changes across) and let the user choose, or suggest `/slate:sync`. Never sync
    on your own.
+9. **On the team list?** Once per conversation, when `python3 kanban/board.py members` lists
+   anyone: `python3 kanban/board.py members --me --json`. `"me": null` → offer once per
+   conversation: "You're <name> (<email>). Add you to the team list? What's your role?" (name and
+   email from that JSON). On an answer run `python3 kanban/board.py add-member me --role
+   "<role>"`; refused for "Administer projects" → show the exact `add-member` line it prints for
+   a project admin. No, skip or no answer → go on. Never block the work on it, and don't ask
+   again in this conversation. No team list yet, or already on it → say nothing.
 
 ## Step 1: pick
 
@@ -86,7 +93,19 @@ title) when you talk to the user.
       `python3 kanban/board.py next` (it lists tickets to resume before new work, and
       merge_ready ones under "Waiting for merge"; those are not work to resume, only a question
       for the user), show the user what it suggests, and ask "Start <ID>?" (or "Resume <ID>?").
-      Wait for a yes.
+      Wait for a yes. On a shared board (SLATE.md `Board source: jira`, or the board has team
+      members) use `next --mine`, so tickets owned by teammates aren't offered. A ticket owned by
+      someone else that the user names → say "<ID> is owned by <owner>" and start only on a yes.
+- [ ] **Jira board** (`Board source: jira`): the board is read from and written to Jira, so
+      claims and moves reach the team at once. If a command says the Jira login is missing,
+      ask the user to run `python3 kanban/board.py jira login` in a separate terminal window, not
+      at the `!` prompt, which can't type answers (a new
+      token from "Create API token", not "with scopes", when the old one expired). Never signed
+      in on this machine → offer `/slate:init`, which walks them through joining, and stop. Never
+      ask for the token, and never read `~/.slate/credentials.json`. Something else wrong with
+      Jira → `python3 kanban/board.py jira check` says what. "From Jira" lines in
+      `status` are changes teammates made in Jira: mention any about this ticket, and ask about
+      every `ask the user:` line they carry.
 - [ ] **Drafts are never picked.** If the named ticket has the draft role, say: "<ID> is a
       draft — not finished enough to build. Finish it first with `/slate:plan <ID>`?" and stop.
 - [ ] **Finished tickets are never picked.** If the named ticket is in a terminal state (the done

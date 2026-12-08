@@ -70,7 +70,7 @@ activates it; in Plan, Bypass permissions and Don't-ask mode the guard refuses i
 runs `unlock` in their own terminal (or tmux pane) and types the code it shows. One unlock =
 one edit. If the user declines, stop. In GitHub Copilot CLI the card shows in every mode, even Autopilot with Allow all; a `copilot -p` run refuses it, and the user types the code in their own terminal. In OpenCode V2 the plugin refuses unlock commands from the agent, because a card reply cannot be told apart from an unattended `--auto` reply: ask the user to run the command in their own terminal (a second tmux pane works well) and type the code it shows.
 
-## Step 2b: team settings and OpenCode plugin (always)
+## Step 2b: team settings, and the OpenCode plugin when the project uses it
 
 Run `python3 kanban/board.py doctor --json`. If it reports `team-settings-missing`, add Slate to
 the **project's** `.claude/settings.json` (in the repo — never the user's `~/.claude/settings.json`)
@@ -81,9 +81,13 @@ and tell the user what you added. If doctor's notes include `team-settings-ignor
 `.gitignore`; just tell the user people who clone the repo won't get Slate automatically until
 `.claude/settings.json` is committed.
 
-- [ ] **OpenCode files:** refresh the whole plugin folder from the installed plugin (the same
-      copy `/slate:init` does), so skills, guard and board assets match this version. `ROOT` is
-      the installed `plugins/slate` folder; the OpenCode-only files are in `ROOT/opencode`.
+- [ ] **OpenCode files:** only when `Agent tools:` in SLATE.md lists `opencode`. A project with
+      no `Agent tools:` line (set up before 0.6.0) that already has `.opencode/plugins/slate/`
+      uses OpenCode: refresh it (the 0.6.0 upgrade step then writes the line). No line and no
+      folder, or a line without `opencode` → skip this step and create nothing. Refresh the whole
+      plugin folder from the installed plugin (the same copy `/slate:init` does), so skills,
+      guard and board assets match this version. `ROOT` is the installed `plugins/slate` folder;
+      the OpenCode-only files are in `ROOT/opencode`.
       <!-- opencode-copy:bash -->
       ```bash
       SLATE_ROOT="<ROOT>"

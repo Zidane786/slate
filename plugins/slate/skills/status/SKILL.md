@@ -7,7 +7,8 @@ allowed-tools: Bash(python3 kanban/board.py *), Bash(python kanban/board.py *), 
 # /slate:status — where are we?
 
 **Read-only.** Change no tickets: no status changes, no edits, no upgrade, no sync. (Starting
-the board server in step 0 is the only thing this skill may start.) Every command is in
+the board server in step 0 is the only thing this skill may start; adding the user to the team
+list, only when they answer the step 0 offer, is the only thing it may write.) Every command is in
 `<ROOT>/reference/commands.md`.
 
 ## Step 0: version check and board server
@@ -24,6 +25,13 @@ the board server in step 0 is the only thing this skill may start.) Every comman
 5. **Board server.** Unless `SLATE.md` says `Board server: off`:
    `python3 kanban/board.py serve --ensure --port <Board port, default 8088>` → keep the URL for
    the report (show it once per conversation). If `serve` isn't in `--help` (an older board), skip it.
+6. **On the team list?** Once per conversation, when `python3 kanban/board.py members` lists
+   anyone: `python3 kanban/board.py members --me --json`. `"me": null` → after the report, offer
+   once per conversation: "You're <name> (<email>). Add you to the team list? What's your role?"
+   (name and email from that JSON). This is the one write `/slate:status` may make, and only on
+   the user's answer: `python3 kanban/board.py add-member me --role "<role>"`; refused for
+   "Administer projects" → show the exact `add-member` line it prints for a project admin. Never
+   block the report on it, and don't ask again in this conversation.
 
 ## Gather
 
@@ -54,6 +62,15 @@ directly. `status` and `list` take the same filters (e.g. `status --label bug`).
 - From `doctor --json`: problems of kind `setup` and of kind `tickets`.
 - If board.py prints a board-of-record warning (another worktree or branch has newer tickets),
   include it in the report with its `fix:` lines.
+- **Jira board** (SLATE.md `Board source: jira`): `status` ends with a "From Jira" block. It
+  lists moves and edits teammates made in Jira that skipped a Slate gate or that Slate put back,
+  and issues with broken Slate tags. Report each in plain words with its `ask the user:` line.
+  `doctor` adds `jira-*` problems: a missing login means the user runs
+  `python3 kanban/board.py jira login` in a separate terminal window, not at the `!` prompt, which
+  can't type answers (never signed in on this machine →
+  suggest `/slate:init`, which walks them through joining). Anything else about Jira:
+  `python3 kanban/board.py jira check` names it. `jira-not-on-board` means Jira
+  issues with no Slate data; offer `jira adopt --all --dry-run` through `/slate:plan`.
 
 ## Report (under 220 words)
 
@@ -62,7 +79,8 @@ directly. `status` and `list` take the same filters (e.g. `status --label bug`).
    and other excluded states; `excluded_by` gives the count per state — name them by label).
    Cancelled tickets are finished, not done, and never "blocked".
 2. **In flight:** each ticket in an in_progress- or review-role state: id, title, state label,
-   **on: <claim>** (branch or agent), last handoff line.
+   **on: <claim>** (branch or agent; on a Jira board the person and branch), owner when it
+   differs from the claim, last handoff line.
 3. **Waiting for you to test:** each user_testing-role ticket with its user tests as short
    numbered steps + what you should see, and which already passed. Say how to record a result:
    tell Claude "pass" / "fail: …", click Pass / Fail on the live board, or run
