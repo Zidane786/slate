@@ -1145,7 +1145,11 @@
       ],
       "priority": "P1",
       "rank": 1,
-      "status": "backlog",
+      "status": "merge_ready",
+      "claimed_by": {
+        "by": "feat/0.6.0",
+        "since": "2026-12-08 16:10"
+      },
       "depends_on": [],
       "unlocks": [
         "SLATE-001"
@@ -1160,8 +1164,62 @@
           "date": "2026-12-08",
           "status": "backlog",
           "note": "Also from the real-Jira run: the guard hook refused one command that restarted serve and fetched http://127.0.0.1:8059/tickets.json with curl in the same line (each part alone was allowed). Reading the board over HTTP must never be blocked; fix it here with a test."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "in_progress",
+          "note": "Started on feat/0.6.0 (same PR) with SLATE-009; a helper agent builds tests-first, I review."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "review",
+          "note": "Built tests-first; suite 1274 on 3.13 and 3.9; verified on the real Jira test project."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "merge_ready",
+          "note": "Board page follows the board to/from Jira, keeps its port, HTTP reads of the board never blocked; verified on the real project; PR https://github.com/Zidane786/slate/pull/12"
         }
-      ]
+      ],
+      "item_checks": {
+        "acceptance:0": {
+          "date": "2026-12-08",
+          "evidence": "tests (test_serve.py, test_jira.py) + checked on the real Jira test project"
+        },
+        "acceptance:1": {
+          "date": "2026-12-08",
+          "evidence": "tests (test_serve.py, test_jira.py) + checked on the real Jira test project"
+        },
+        "acceptance:2": {
+          "date": "2026-12-08",
+          "evidence": "tests (test_serve.py, test_jira.py) + checked on the real Jira test project"
+        },
+        "test:0": {
+          "date": "2026-12-08",
+          "evidence": "test_when_a_server_started_on_a_local_board_is_running_and_the_board_is_connected_to_jira_then_the_page_serves_the_jira_board"
+        },
+        "test:1": {
+          "date": "2026-12-08",
+          "evidence": "test_when_serve_ensure_finds_a_server_for_the_other_storage_then_it_restarts_it_on_the_same_port; real project: old page restarted"
+        },
+        "test:2": {
+          "date": "2026-12-08",
+          "evidence": "test_when_the_board_port_only_has_closed_connections_left_then_can_bind_says_it_is_free; real: stop+ensure kept 8059"
+        }
+      },
+      "commits": [
+        {
+          "sha": "9d49c9a1229b1e3d3c3098023e52056f8dae98d8",
+          "date": "2026-12-08",
+          "message": "SLATE-008: board page follows the board to and from Jira, keeps its port; reading it over HTTP is never blocked",
+          "branch": "feat/0.6.0"
+        }
+      ],
+      "pr": {
+        "url": "https://github.com/Zidane786/slate/pull/12",
+        "number": 12,
+        "state": "draft"
+      }
     },
     {
       "id": "SLATE-009",
@@ -1203,7 +1261,11 @@
       ],
       "priority": "P1",
       "rank": 9,
-      "status": "backlog",
+      "status": "in_progress",
+      "claimed_by": {
+        "by": "feat/0.6.0",
+        "since": "2026-12-08 16:10"
+      },
       "depends_on": [],
       "unlocks": [],
       "estimate": "1d",
@@ -1213,6 +1275,11 @@
           "date": "2026-12-08",
           "status": "backlog",
           "note": "Decided with the user: after sign-in Slate adds the person itself. It reads their Jira name and login email (whoami), asks only their role (or skip), and runs add-member me --role ROLE; no typing of name or email. Without Administer projects it prints the exact add-member line for a project admin."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "in_progress",
+          "note": "Started on feat/0.6.0 (same PR) with SLATE-008; design as noted with the user (add-member me, Jira match by email)."
         }
       ]
     }
