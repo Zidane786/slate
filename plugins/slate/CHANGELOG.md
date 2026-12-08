@@ -21,6 +21,8 @@ Board schema **3** (unchanged; `meta.members` and a ticket's `owner` are new opt
 - **Team members and owners.** The board knows who is on the team and what each person does. A
   ticket can have an owner, and planning suggests owners by role ("the game developer does
   this").
+- **Only the AI tools you use.** `/slate:init` asks whether the team uses Claude Code, GitHub
+  Copilot CLI or OpenCode, and adds OpenCode's files only when someone will use OpenCode.
 
 ### Added
 
@@ -82,6 +84,11 @@ Board schema **3** (unchanged; `meta.members` and a ticket's `owner` are new opt
 
 - `/slate:init` and `/slate:upgrade` ask where the board lives and who is on the team. A Jira
   board is set up through `jira connect --dry-run` first.
+- `/slate:init` asks which AI coding tools the team uses and records them in SLATE.md
+  (`Agent tools: claude-code, copilot-cli, opencode`). OpenCode's files (`.opencode/`,
+  `opencode.jsonc`) are set up only when OpenCode is picked, and `/slate:upgrade` refreshes them
+  only for projects that use it. A project set up earlier keeps its OpenCode files and is asked
+  once. To add a tool later, put it on the line and run `/slate:upgrade`.
 - `/slate:plan` asks who owns each ticket and suggests owners by role. `/slate:work` uses
   `next --mine` on shared boards. `/slate:status` reports "From Jira" changes. `/slate:sync`
   explains that a Jira board needs no syncing.

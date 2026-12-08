@@ -161,6 +161,10 @@ claude --plugin-dir <repo>/plugins/slate
 
 In the session, try and report what happens:
 
+- [ ] In a fresh repo, `/slate:init` asks which AI coding tools the team uses. Answer "Claude Code"
+      → SLATE.md says `Agent tools: claude-code`, and there is no `.opencode/` folder and no
+      `opencode.jsonc`. Then add `, opencode` to that line and run `/slate:upgrade` → the OpenCode
+      files appear.
 - [ ] `/slate:status` → a short report; mentions the board link.
 - [ ] `/slate:plan add a goodbye page` → story, flow picture, cards, then a **preview** on the board
       page (dashed cards); answer "save as drafts" → they appear in the Draft column.
@@ -219,7 +223,8 @@ Cancel any unlock you didn't use: `PY kanban/board.py lock`.
 
 ## 6. OpenCode V2 live in tmux (needs OpenCode 2.x and tmux)
 
-Use the same scratch project after `/slate:init` has run with the 0.5.0 plugin. From a real
+Use the same scratch project after `/slate:init` has run with the 0.5.0 plugin (from 0.6.0, with
+OpenCode picked when it asks which AI tools you use, or `opencode` in SLATE.md's `Agent tools:`). From a real
 install it assembles `.opencode/plugins/slate/` from the installed `plugins/slate` folder plus
 `plugins/slate/opencode/`, adds `.opencode/commands/slate-*.md` and puts `SLATE.md` in
 `opencode.jsonc`; the PowerShell version is in the skill too. Check that `opencode --version`

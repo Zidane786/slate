@@ -88,7 +88,7 @@ SLATE.md                              project context for that board (read by ev
   `{"additionalContext"}` at session start. Every hook has a `powershell` command (Windows
   Copilot). OpenCode V2 has no `hooks.json`: `opencode/index.js` calls the same
   `guard_tickets.py --opencode`, and init/upgrade assemble the project folder from `ROOT` plus
-  `ROOT/opencode`. `tests/test_copilot.py` and `tests/test_opencode.py` pin all of this. OpenCode
+  `ROOT/opencode`, only when SLATE.md's `Agent tools:` lists `opencode` (since 0.6). `tests/test_copilot.py` and `tests/test_opencode.py` pin all of this. OpenCode
   V1 and VS Code Copilot Chat aren't supported yet; don't add half-support.
 
 ## 4. Develop and test

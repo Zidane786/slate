@@ -198,8 +198,17 @@ recommendation) as option (a). Skip any question whose answer you already know. 
     if the app uses 8088). Over SSH it is reached with `ssh -L <port>:localhost:<port> <host>`.
 14. Does this project need its own extra command (a project-level skill), for example an
     end-to-end test that needs special setup? (a) no (default) (b) yes, describe it.
+15. **Agent tools:** skip when the request already names them. "Which AI coding tools will people
+    use with Slate in this project? (a) Claude Code (b) Claude Code and GitHub Copilot CLI
+    (c) Claude Code, GitHub Copilot CLI and OpenCode V2 (d) another mix". Recommend the tool you
+    are running in; inside OpenCode, OpenCode is always included. Claude Code and Copilot CLI
+    need nothing extra in the repo. OpenCode V2 needs a copied plugin folder (`.opencode/`) and
+    `opencode.jsonc`, so Slate adds those only when OpenCode is picked. SLATE.md records the
+    answer as `Agent tools:` (`claude-code`, `copilot-cli`, `opencode`, comma separated). Tell
+    the user a tool can be added later: put it on that line and run `/slate:upgrade`.
 
-In refresh mode ask 8–13 only when `SLATE.md` doesn't answer them yet.
+In refresh mode ask 8–13 and 15 only when `SLATE.md` doesn't answer them yet. For 15, a project
+that already has `.opencode/plugins/slate/` uses OpenCode: recommend keeping it.
 
 ## Step 4: copy the board and create tickets.json (skip in refresh mode)
 
@@ -213,7 +222,9 @@ python3 kanban/board.py check
 
 If `board.py init` refuses, show its message and stop. Never write `tickets.json` yourself.
 
-Then set up OpenCode V2 support. A real install only contains `plugins/slate`, so build the
+Then set up OpenCode V2 support. Only when `Agent tools:` lists `opencode` (the user picked
+OpenCode in step 3, or you are running inside OpenCode); otherwise skip to "Then apply the
+answers" below and create no `.opencode/` folder. A real install only contains `plugins/slate`, so build the
 plugin folder from `ROOT` (skills, guard, board assets, templates, reference, upgrades,
 CHANGELOG and `plugin.json`) plus the OpenCode-only files in `ROOT/opencode`. Use the block for
 your shell; both replace the whole folder so an upgrade cannot leave old files behind.
@@ -306,7 +317,7 @@ python3 kanban/board.py export --json --statuses                # show the resul
       They hold one-time unlocks for hand edits (request, active, used, pending log), the lock
       board.py holds while it writes, and the running board server's address and log; none of
       them belong in git.
-- [ ] **OpenCode project config (always).** Create `opencode.jsonc` in the repo if missing; if it
+- [ ] **OpenCode project config** (only when `Agent tools:` lists `opencode`). Create `opencode.jsonc` in the repo if missing; if it
       exists, merge (keep every key; add `"SLATE.md"` to `instructions` if it isn't there):
       ```jsonc
       {
@@ -418,6 +429,8 @@ Copy `ROOT/templates/SLATE.md` to `SLATE.md` and replace every `{{…}}` placeho
 - `{{BRANCH_PATTERN}}`: `slate/<id>-<slug>` unless the user chose another
 - `{{PYTHON_CMD}}`: the Python command (`python3`, `python` or `py -3`)
 - `{{BOARD_SERVER}}`: `auto` or `off`; `{{BOARD_PORT}}`: the port (default `8088`)
+- `{{AGENT_TOOLS}}`: the answer to step 3 question 15, e.g. `claude-code` or
+  `claude-code, copilot-cli, opencode`
 - `{{BOARD_SOURCE}}`: `local` (also when the user chose Jira: `jira connect` in step 4c changes
   it), or `both`. With `both`, add three lines right after it: `Board primary: jira` or
   `Board primary: local` (the user's answer), `Jira site: <site>` and `Jira project: <KEY>`.
@@ -521,8 +534,10 @@ In GitHub Copilot CLI the card shows in every mode, even Autopilot with Allow al
 - [ ] No ticket was created, edited or deleted
 - [ ] Merge driver installed (git repos) and `.gitignore` has `kanban/.slate-unlock*.json`,
       `kanban/.slate-write.lock`, `kanban/.slate-serve.json`, `kanban/.slate-serve.log`
-- [ ] `.opencode/plugins/slate/` holds `index.js`, the guard, skills and board assets;
-      `.opencode/commands/slate-*.md` exists; `opencode.jsonc` has `instructions: ["SLATE.md"]`
+- [ ] With `opencode` in `Agent tools:`: `.opencode/plugins/slate/` holds `index.js`, the guard,
+      skills and board assets; `.opencode/commands/slate-*.md` exists; `opencode.jsonc` has
+      `instructions: ["SLATE.md"]`. Without it: no `.opencode/` folder and no `opencode.jsonc`
+      were created.
 - [ ] `SLATE.md` has `Python:`, `Board server:`, `Board port:`, a filled `## Workflow` and a
       `## Slate updates` line; `python3 kanban/board.py doctor --against "<ROOT>"` shows no
       `setup` problems

@@ -18,10 +18,14 @@ Python: `{{PYTHON_CMD}}`
 Board server: {{BOARD_SERVER}}
 Board port: {{BOARD_PORT}}
 Board source: {{BOARD_SOURCE}}
+Agent tools: {{AGENT_TOOLS}}
 
 <!-- Python: the command that runs board.py here (python3, python or py -3); every Slate command uses it.
      Board server: auto = Slate commands start the board page server when needed (never twice); off = you open it yourself.
      Board port: the preferred port; a taken port moves to the next free one.
+     Agent tools: which AI coding tools the team uses with Slate (claude-code, copilot-cli, opencode). OpenCode's
+     files (.opencode/, opencode.jsonc) are set up only when opencode is listed; add a tool here, then run
+     /slate:upgrade.
      Board source: where the board lives. local = kanban/tickets.json in git; jira = a Jira project, shared by the
      whole team at once (`kanban/board.py jira connect` writes the `Jira site:` and `Jira project:` lines below);
      both = kept in tickets.json and in Jira (the two-way sync comes in a later version; until then it works like local).

@@ -121,4 +121,8 @@ OpenCode again — a stale background service hides plugin changes. Commands hav
 approve its own unlock here: run `board.py unlock` in your own terminal and type the code it shows.
 OpenCode V1 is not supported yet.
 
+`/slate:init` asks which AI tools the team uses and sets up OpenCode's files only when OpenCode is
+one of them (SLATE.md `Agent tools:`). Started without it? Add `opencode` to that line and run
+`/slate:upgrade`.
+
 Full docs, design and source: https://github.com/Zidane786/slate · Changes: [CHANGELOG.md](CHANGELOG.md)

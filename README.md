@@ -397,7 +397,10 @@ file (checkout, restore, merge, rebase, stash) are never blocked.
 **Does Slate work with other agent tools?** The board and `board.py` work anywhere Python runs
 (macOS, Linux, Windows; `python3`, `python` or `py -3`). The plugin (skills and hooks) works in
 **Claude Code**, **GitHub Copilot CLI** and **OpenCode V2**: it's the same board, so a team can use
-all three on one project. OpenCode V1 is not supported yet, and neither is VS Code's Copilot Chat.
+all three on one project. `/slate:init` asks which ones your team uses and adds OpenCode's files
+(`.opencode/`, `opencode.jsonc`) only when you pick OpenCode; SLATE.md's `Agent tools:` line
+records the choice, and `/slate:upgrade` adds a tool you put there later. OpenCode V1 is not
+supported yet, and neither is VS Code's Copilot Chat.
 
 **Do I need the plugin to see the board?** No. The board is a single HTML file plus a Python
 script (standard library only) in your repo: `python3 kanban/board.py serve` gives the live

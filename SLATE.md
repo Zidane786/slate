@@ -93,6 +93,7 @@ plain
 - 2026-12-07 · New board storage goes behind board.py's seam (read_board / load_for_write / write_board → a store), never per command · every rule and message then works the same for every storage (SLATE-001, Jira).
 - 2026-12-07 · Ticket ids stay Slate ids on every storage; outside keys (Jira) are aliases · docs, commits and plan docs keep working when a board moves.
 - 2026-12-08 · `Board source: both` has one main board (`Board primary: jira | local`): read and write it first, the other only for what it lacks; `kanban/tickets.json` stays committed in git; offline / no-Jira-access changes sync to Jira; an id taken meanwhile is renumbered with every reference. `local` and `jira` stay as they are · decided by the user; built in SLATE-002.
+- 2026-12-08 · `/slate:init` asks which AI coding tools the team uses (SLATE.md `Agent tools:`); OpenCode files are set up and refreshed only when `opencode` is listed; older projects keep theirs and are asked once · decided by the user; built in SLATE-005.
 
 ## Learned along the way
 <!-- Gotchas, setup quirks, commands that turned out to matter. One line each: date · what · where it applies. -->
