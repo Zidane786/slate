@@ -214,6 +214,11 @@
           "date": "2026-12-08",
           "status": "user_testing",
           "note": "Built and reviewed; full suite green (3.13: 1177 passed; Jira/docs tests 270 passed on 3.13 and 3.9); draft PR #12. Ready for you to try against a real Jira Cloud site: TEST.md level 7, once on a team-managed and once on a company-managed project. Start with: ! python3 kanban/board.py jira login --site https://<site>.atlassian.net, then python3 kanban/board.py jira check --site … --project <KEY>."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "user_testing",
+          "note": "Real-Jira test (user's site, team-managed SLT): connect worked; found and fixed the Mac certificate error and the ! sign-in hint."
         }
       ],
       "item_checks": {
@@ -421,6 +426,12 @@
           "sha": "05709253d3e11d06c251c07158e0af7a376e837a",
           "date": "2026-12-08",
           "message": "SLATE-001: fix CI on Linux and Windows; refuse an oversized ticket before any Jira write",
+          "branch": "feat/0.6.0"
+        },
+        {
+          "sha": "85291eb52da00a5cd10d593e3bd1fea4b6b14f31",
+          "date": "2026-12-08",
+          "message": "SLATE-001: Jira sign-in works with python.org Python on a Mac; sign in from a separate terminal",
           "branch": "feat/0.6.0"
         }
       ],
@@ -889,6 +900,96 @@
         "number": 12,
         "state": "draft"
       }
+    },
+    {
+      "id": "SLATE-006",
+      "title": "Bugs are Jira Bugs, even when the project starts without a Bug type",
+      "summary": "On a Jira board, bug tickets become Jira Bugs. When the project has no Bug type, Slate says how to add one (or adds it, where Jira allows), and Slate's columns work for Bugs too.",
+      "story": "Zidane's team-managed project SLT only has Story and Epic, so Slate filed a bug as a Story. jira check now says: add a Bug type in Project settings, Issue types. He does, runs jira statuses, and Slate's columns appear on Bugs too; the next bug is a Jira Bug in the right epic.",
+      "description": "Today a bug ticket uses Jira's Bug type only if it exists, else silently a Story. jira check reports the missing type with the steps for the project's kind: team-managed has no API for adding an issue type, so it gives the clicks; company-managed with a Jira admin, jira statuses (or connect) adds the global Bug type to the project's issue type scheme. jira statuses also adds Slate's existing columns to any issue type's workflow that lacks them (a Bug type added later gets its own workflow). An optional 'Jira issue types: story=Task, bug=Defect' line maps Slate's kinds onto other names. Nothing changes for projects that already have Bug.",
+      "acceptance": [
+        "jira check reports a missing Bug type with the steps for team-managed and company-managed projects, and says bugs are filed as the story type until then",
+        "On a company-managed project, a Jira admin's jira statuses (and connect) adds the Bug type to the project; others get the steps to ask for",
+        "jira statuses adds Slate's columns to every issue type's workflow that lacks them, so a Bug type added later can use every column",
+        "SLATE.md 'Jira issue types:' maps story, bug and epic onto the project's own type names",
+        "A new bug ticket is created as the Bug type (or its mapped name) once it exists, under the phase's epic"
+      ],
+      "test_scenarios": [
+        "When the project has no Bug type, then jira check names it with the team-managed steps and changes nothing",
+        "When a Jira admin runs jira statuses on a company-managed project without Bug, then the Bug type is created and added to the project's issue type scheme",
+        "When a workflow for one issue type lacks Slate's statuses, then jira statuses adds them to that workflow only",
+        "When SLATE.md says Jira issue types: bug=Defect, then a bug ticket is created as Defect"
+      ],
+      "user_tests": [
+        {
+          "title": "Add a Bug type to SLT",
+          "setup": "The SLT test project connected to Slate.",
+          "steps": [
+            "Run python3 kanban/board.py jira check and follow its Bug type steps in Jira",
+            "Run python3 kanban/board.py jira statuses",
+            "Create a bug: python3 kanban/board.py new --bug --title \"Bug check\" --summary \"x\" --phase <phase>",
+            "Move it to Review"
+          ],
+          "expect": "The new issue is a Jira Bug under the epic, and it moves to Review.",
+          "required": true
+        }
+      ],
+      "phase": "TEAM",
+      "areas": [
+        "board",
+        "docs"
+      ],
+      "priority": "P1",
+      "rank": 6,
+      "status": "backlog",
+      "depends_on": [],
+      "unlocks": [],
+      "estimate": "1d",
+      "labels": [],
+      "handoff": []
+    },
+    {
+      "id": "SLATE-007",
+      "title": "See a ticket's Jira sub-tasks (read only)",
+      "summary": "Sub-tasks people add in Jira under a Slate ticket show inside that ticket. Slate never creates, changes or syncs them, and they never appear as separate tickets.",
+      "story": "Leila splits ACME-014 into three sub-tasks in Jira. Zidane runs show ACME-014 and sees them listed with their status and who has them. doctor no longer reports them as Jira issues missing from the board.",
+      "description": "Read only, so the sync can't break: show lists the ticket's Jira sub-tasks (key, title, status, assignee) from the issue's subtasks field. doctor's 'not on the board' list and jira adopt skip sub-task issues. Nothing is stored in the board, and local boards are unchanged.",
+      "acceptance": [
+        "show <ID> on a Jira board lists the ticket's sub-tasks: key, title, status and assignee, marked read only",
+        "doctor and jira adopt never list a sub-task as an issue missing from the board",
+        "Slate never creates, edits or moves a sub-task, and nothing about sub-tasks is saved in the board"
+      ],
+      "test_scenarios": [
+        "When a Slate ticket's issue has two sub-tasks in Jira, then show lists both with status and assignee",
+        "When a project has sub-tasks, then doctor and jira adopt --all --dry-run don't list them",
+        "When a ticket with sub-tasks is changed, then no sub-task is written"
+      ],
+      "user_tests": [
+        {
+          "title": "Sub-tasks show in Slate",
+          "setup": "The SLT test project connected to Slate, with a Slate ticket in it.",
+          "steps": [
+            "In Jira, add two sub-tasks to that ticket's issue",
+            "Run python3 kanban/board.py show <ID>",
+            "Run python3 kanban/board.py doctor"
+          ],
+          "expect": "show lists both sub-tasks with their status; doctor does not list them as missing.",
+          "required": true
+        }
+      ],
+      "phase": "TEAM",
+      "areas": [
+        "board",
+        "docs"
+      ],
+      "priority": "P2",
+      "rank": 7,
+      "status": "backlog",
+      "depends_on": [],
+      "unlocks": [],
+      "estimate": "0.5d",
+      "labels": [],
+      "handoff": []
     }
   ]
 }
