@@ -1261,7 +1261,7 @@
       ],
       "priority": "P1",
       "rank": 9,
-      "status": "in_progress",
+      "status": "user_testing",
       "claimed_by": {
         "by": "feat/0.6.0",
         "since": "2026-12-08 16:10"
@@ -1280,8 +1280,73 @@
           "date": "2026-12-08",
           "status": "in_progress",
           "note": "Started on feat/0.6.0 (same PR) with SLATE-008; design as noted with the user (add-member me, Jira match by email)."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "review",
+          "note": "Built tests-first (17 tests); suite 1291 on 3.13 and 3.9; members --me, jira check and the email refusal checked on real SLT."
+        },
+        {
+          "date": "2026-12-08",
+          "status": "user_testing",
+          "note": "Ready for you to try: in the tmux session (restarted on the new plugin), /slate:work offers to add you when you're off the list; add-member me --role tester."
         }
-      ]
+      ],
+      "item_checks": {
+        "acceptance:0": {
+          "date": "2026-12-08",
+          "evidence": "tests/test_team_members.py; members --me and jira check on the real SLT project"
+        },
+        "acceptance:1": {
+          "date": "2026-12-08",
+          "evidence": "tests/test_team_members.py; members --me and jira check on the real SLT project"
+        },
+        "acceptance:2": {
+          "date": "2026-12-08",
+          "evidence": "tests/test_team_members.py; members --me and jira check on the real SLT project"
+        },
+        "acceptance:3": {
+          "date": "2026-12-08",
+          "evidence": "tests/test_team_members.py; members --me and jira check on the real SLT project"
+        },
+        "acceptance:4": {
+          "date": "2026-12-08",
+          "evidence": "tests/test_team_members.py; members --me and jira check on the real SLT project"
+        },
+        "test:0": {
+          "date": "2026-12-08",
+          "evidence": "test_when_add_member_me_runs_on_a_jira_board_then_the_member_has_the_jira_name_and_login_email"
+        },
+        "test:1": {
+          "date": "2026-12-08",
+          "evidence": "test_when_add_member_me_runs_on_a_local_board_then_the_member_has_gits_name_and_email"
+        },
+        "test:2": {
+          "date": "2026-12-08",
+          "evidence": "test_when_add_member_gives_an_email_no_jira_user_in_the_project_has_then_it_is_refused_and_nothing_is_saved; real SLT refused nobody-here@example.com"
+        },
+        "test:3": {
+          "date": "2026-12-08",
+          "evidence": "test_when_the_team_list_has_the_login_email_under_another_name_then_next_mine_and_assign_to_me_find_that_member"
+        },
+        "test:4": {
+          "date": "2026-12-08",
+          "evidence": "test_when_the_init_and_work_skills_are_read_then_init_always_asks_about_the_team_and_work_offers_add_member_me"
+        }
+      },
+      "commits": [
+        {
+          "sha": "5405c623ede226fa021db787fef8880d8af7d3ce",
+          "date": "2026-12-08",
+          "message": "SLATE-009: everyone on the team list, matched to their Jira account",
+          "branch": "feat/0.6.0"
+        }
+      ],
+      "pr": {
+        "url": "https://github.com/Zidane786/slate/pull/12",
+        "number": 12,
+        "state": "draft"
+      }
     }
   ]
 }
