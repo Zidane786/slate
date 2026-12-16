@@ -1434,6 +1434,110 @@
         "number": 12,
         "state": "merged"
       }
+    },
+    {
+      "id": "SLATE-010",
+      "title": "No terminal windows flashing on Windows",
+      "summary": "On Windows, terminal windows flash open and shut every few seconds while Slate's board page is running, even when Claude is idle, and keep flashing after the terminal is closed.",
+      "story": "Ravi uses Slate in Claude Code on Windows. With the board page open, a black window blinks on his screen every few seconds, even when nothing is happening, and it keeps going after he closes the terminal until he restarts his laptop.",
+      "description": "Cause: the background board server is started with no console (DETACHED_PROCESS). Each git it runs while the page polls (who am I, health checks) gets a brand-new console window from Windows. Fix: start it with a hidden console (CREATE_NO_WINDOW), give every program Slate starts CREATE_NO_WINDOW on Windows, and remember who you are for a few seconds so the page polls run git less. The flash Claude Code itself shows for every hook (bash.exe) is Claude Code's, outside Slate.",
+      "acceptance": [
+        "With the board page open on Windows, no terminal window appears while Claude is idle",
+        "Closing the terminal leaves no flashing behind",
+        "Every program Slate starts on Windows is started without a window, and a test fails if a new one isn't",
+        "The board page asks git who you are at most once every 10 seconds"
+      ],
+      "test_scenarios": [
+        "When the board server is started in the background on Windows, then it gets a hidden console, never DETACHED_PROCESS",
+        "When a program started like the board server runs git on Windows, then no visible console window appears",
+        "When any shipped Python file starts a program, then it passes creationflags",
+        "When the board page polls twice within 10 seconds, then git is asked who you are once"
+      ],
+      "user_tests": [
+        {
+          "title": "No flashing on Windows",
+          "setup": "A Windows laptop with Claude Code in Windows Terminal and a Slate project; the fixed plugin from the branch (claude --plugin-dir PATH-TO-REPO/plugins/slate), and the project upgraded so its kanban/board.py is the new one.",
+          "steps": [
+            "Stop any old board page: py -3 kanban/board.py serve --stop",
+            "Run /slate:status so the board page starts, and open it in the browser",
+            "Leave Claude idle for two minutes and watch the screen",
+            "Ask Claude to read a few files and run a command",
+            "Close the terminal and watch the screen for a minute"
+          ],
+          "expect": "No window flashes while Claude is idle or after the terminal is closed. While Claude works, any brief flash comes from Claude Code itself (one per action), not from Slate.",
+          "required": true
+        }
+      ],
+      "phase": "TEAM",
+      "areas": [
+        "board",
+        "docs"
+      ],
+      "priority": "P1",
+      "rank": 10,
+      "status": "user_testing",
+      "claimed_by": {
+        "by": "fix/0.6.1-windows-flash",
+        "since": "2026-12-16 14:48"
+      },
+      "depends_on": [],
+      "unlocks": [],
+      "estimate": "0.5d",
+      "labels": [
+        "bug"
+      ],
+      "handoff": [
+        {
+          "date": "2026-12-16",
+          "status": "in_progress",
+          "note": "Started on fix/0.6.1-windows-flash: tests first, then board server hidden console, CREATE_NO_WINDOW everywhere, whoami cache, docs; release 0.6.1."
+        },
+        {
+          "date": "2026-12-16",
+          "status": "review",
+          "note": "Built: board server hidden console (CREATE_NO_WINDOW, never DETACHED_PROCESS), NO_WINDOW on every process Slate starts, whoami cached 10 s in /api/info, serve --ensure restarts an older-version server; tests in test_no_console_windows.py and test_serve.py; live: 0.6.0 page replaced by 0.6.1 on the same port, polls start no git after the first."
+        },
+        {
+          "date": "2026-12-16",
+          "status": "user_testing",
+          "note": "Ready for a Windows user to try. Full suite 1306 on 3.13 and 3.9; live on macOS: 0.6.0 page replaced by 0.6.1 on its port, polls start no git; PR #13. Start: claude --plugin-dir <repo>/plugins/slate in a project upgraded to 0.6.1, then /slate:status and open the board page."
+        }
+      ],
+      "item_checks": {
+        "acceptance:2": {
+          "date": "2026-12-16",
+          "evidence": "NO_WINDOW on every subprocess call in board.py and session_start.py, windowsHide in OpenCode; the static test fails on a call without creationflags"
+        },
+        "acceptance:3": {
+          "date": "2026-12-16",
+          "evidence": "ME_CACHE_SECONDS = 10 in api_info; unit test and live trace"
+        },
+        "test:0": {
+          "date": "2026-12-16",
+          "evidence": "test_on_windows_the_board_server_gets_a_hidden_console_never_none, test_start_background_uses_those_options"
+        },
+        "test:2": {
+          "date": "2026-12-16",
+          "evidence": "test_every_program_slate_starts_passes_creationflags (board.py, hooks); opencode_perf.test.mjs windowsHide"
+        },
+        "test:3": {
+          "date": "2026-12-16",
+          "evidence": "test_the_board_page_asks_who_you_are_at_most_once_every_10_seconds; live trace: polls 2 and 3 start no git"
+        }
+      },
+      "commits": [
+        {
+          "sha": "f0fc09ef0a7e2d757196ada40e8e2f6d18205f63",
+          "date": "2026-12-16",
+          "message": "SLATE-010: no terminal windows flashing on Windows (0.6.1)",
+          "branch": "fix/0.6.1-windows-flash"
+        }
+      ],
+      "pr": {
+        "url": "https://github.com/Zidane786/slate/pull/13",
+        "number": 13,
+        "state": "draft"
+      }
     }
   ]
 }
