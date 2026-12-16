@@ -40,3 +40,15 @@ test("the status line is cached for 30 seconds and rebuilt after that", () => {
   assert.equal(calls.length, 2)
   assert.ok(calls[0].includes("next") && calls[0].includes("--brief"))
 })
+
+test("every Python Slate starts from OpenCode hides its window on Windows (windowsHide)", () => {
+  const options = []
+  const runner = (cmd, args, opts) => {
+    options.push(opts)
+    return { status: 0, stdout: "True\n" }
+  }
+  detectPython("win32", runner)
+  makeStatusLine(runner, 30000, () => true)("/project", ["py", "-3"], 0)
+  assert.equal(options.length, 2)
+  for (const opts of options) assert.equal(opts.windowsHide, true)
+})

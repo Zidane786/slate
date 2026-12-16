@@ -850,6 +850,32 @@ def test_a_restarted_board_page_gets_its_usual_port_back(board: Board, cleanup: 
     assert "is taken" not in r.stdout
 
 
+def test_when_the_running_board_server_is_an_older_slate_then_ensure_restarts_it_on_its_port(
+        board: Board, cleanup: List[int]) -> None:
+    """After an upgrade the old server keeps running the old code (on Windows 0.6.0's flashed windows):
+    the next serve --ensure replaces it, same port."""
+    board.write(demo_doc())
+    port = free_port()
+    board.ok("serve", "--ensure", "--port", str(port))
+    rec = runtime(board)
+    (board.dir / ".slate-serve.json").write_text(json.dumps(dict(rec, slate_version="0.6.0")), encoding="utf-8")
+    r = board.ok("serve", "--ensure", "--port", str(port))
+    assert "older Slate (0.6.0)" in r.stdout and "restarting it" in r.stdout, r.stdout
+    new = runtime(board)
+    assert new["pid"] != rec["pid"] and new["port"] == port
+    assert new["slate_version"] == VERSION
+    cleanup.append(rec["pid"])
+
+
+def test_when_the_running_board_server_is_this_slate_then_ensure_keeps_it(board: Board, cleanup: List[int]) -> None:
+    board.write(demo_doc())
+    port = free_port()
+    board.ok("serve", "--ensure", "--port", str(port))
+    pid = runtime(board)["pid"]
+    r = board.ok("serve", "--ensure", "--port", str(port))
+    assert "already running" in r.stdout and runtime(board)["pid"] == pid
+
+
 def test_info_says_where_the_board_lives(live: Live) -> None:
     assert live.info["storage"] == "local"
 

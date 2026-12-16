@@ -51,14 +51,15 @@ const PY_WINDOWS = [["py", "-3"], ["python"], ["python3"]]
 export function detectPython(platform = process.platform, runner = spawnSync) {
   for (const spec of platform === "win32" ? PY_WINDOWS : PY_CANDIDATES) {
     const probe = runner(spec[0], [...spec.slice(1), "-c", "import sys; print(sys.version_info >= (3, 9))"],
-                         { encoding: "utf8", timeout: 5000 })
+                         { encoding: "utf8", timeout: 5000, windowsHide: true })
     if (probe.status === 0 && String(probe.stdout || "").trim() === "True") return spec
   }
   return null
 }
 
+// windowsHide: on Windows no console window flashes for each guard call or status line (ignored elsewhere).
 function runPython(runner, py, args, options) {
-  return runner(py[0], [...py.slice(1), ...args], options)
+  return runner(py[0], [...py.slice(1), ...args], { ...options, windowsHide: true })
 }
 
 function guard(payload, py) {
