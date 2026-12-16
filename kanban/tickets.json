@@ -1475,7 +1475,7 @@
       ],
       "priority": "P1",
       "rank": 10,
-      "status": "user_testing",
+      "status": "merge_ready",
       "claimed_by": {
         "by": "fix/0.6.1-windows-flash",
         "since": "2026-12-16 14:48"
@@ -1501,9 +1501,29 @@
           "date": "2026-12-16",
           "status": "user_testing",
           "note": "Ready for a Windows user to try. Full suite 1306 on 3.13 and 3.9; live on macOS: 0.6.0 page replaced by 0.6.1 on its port, polls start no git; PR #13. Start: claude --plugin-dir <repo>/plugins/slate in a project upgraded to 0.6.1, then /slate:status and open the board page."
+        },
+        {
+          "date": "2026-12-16",
+          "status": "merge_ready",
+          "note": "Built: hidden console for the board server, NO_WINDOW on every process Slate starts, windowsHide in OpenCode, whoami cached 10 s, older server restarted on upgrade. Verified: 1306 tests on 3.13 and 3.9, CI green on all 6 jobs incl. the Windows window check, live upgrade on macOS, Windows user test passed. PR #13. Follow-up: Claude Code's own per-hook window on Windows is outside Slate."
         }
       ],
+      "user_checks": {
+        "0": {
+          "result": "pass",
+          "date": "2026-12-16",
+          "note": "The user tried it on a Windows machine: with the 0.6.1 board.py and index.html from the branch, the board page open and Claude idle, no window flashed, also after closing the terminal."
+        }
+      },
       "item_checks": {
+        "acceptance:0": {
+          "date": "2026-12-16",
+          "evidence": "Windows user test pass on 2026-12-16"
+        },
+        "acceptance:1": {
+          "date": "2026-12-16",
+          "evidence": "Windows user test pass on 2026-12-16 (terminal closed, no flashing)"
+        },
         "acceptance:2": {
           "date": "2026-12-16",
           "evidence": "NO_WINDOW on every subprocess call in board.py and session_start.py, windowsHide in OpenCode; the static test fails on a call without creationflags"
@@ -1515,6 +1535,10 @@
         "test:0": {
           "date": "2026-12-16",
           "evidence": "test_on_windows_the_board_server_gets_a_hidden_console_never_none, test_start_background_uses_those_options"
+        },
+        "test:1": {
+          "date": "2026-12-16",
+          "evidence": "test_on_windows_git_run_by_the_board_server_gets_no_window_of_its_own passed on windows-latest, Python 3.13 and 3.9 (PR #13 CI)"
         },
         "test:2": {
           "date": "2026-12-16",
