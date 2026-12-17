@@ -16,8 +16,14 @@ python3 kanban/board.py serve --ensure        # from the repo root; prints the U
 Then open the URL it prints (http://localhost:8088 unless that port was taken). Slate's
 commands run this for you unless `SLATE.md` says `Board server: off`; `--ensure` reuses a
 server that is already running for this board, so there is never a second one. A server that
-shows the board from where it used to be (started before `jira connect` / `jira disconnect`) is
-restarted on the same port; connect and disconnect do that themselves.
+shows the board from where it used to be (started before `jira connect` / `jira disconnect`), or
+that still runs an older Slate after an upgrade, is restarted on the same port; connect and
+disconnect do that themselves.
+
+**Windows:** the background server runs with a hidden console, so no window flashes while the
+page is open. Up to Slate 0.6.0 a window flashed every few seconds; upgrading and running any
+Slate command (or `serve --ensure`) replaces the old server. To stop it at any time:
+`py -3 kanban/board.py serve --stop`.
 
 **Live mode** (served by `board.py serve`). The header says "Live: changes save to the board".
 Every click is a real board change made through the same code as the commands, with the same

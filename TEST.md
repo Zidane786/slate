@@ -196,6 +196,12 @@ In the session, try and report what happens:
       once: "You're <name> (<email>). Add you to the team list? What's your role?"; answering adds
       you, skipping goes on with the work.
 
+- [ ] **Windows only:** with the board page open in the browser (`/slate:status` starts it), leave
+      Claude idle for two minutes → **no window flashes**. Close the terminal and watch for a
+      minute → still none. While Claude works, any brief flash comes from Claude Code itself (one
+      per action, for every plugin's hooks), not from Slate. To compare with 0.6.0: a window
+      flashed every 5 seconds while the page was open.
+
 **tmux / SSH:** repeat the unlock card and the typed code inside tmux, and over SSH if you can. The
 card appears in the same pane; the code prompt works in any interactive pane. Over SSH, open the
 board with `ssh -L 8088:localhost:8088 <host>`.

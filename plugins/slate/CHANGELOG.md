@@ -7,6 +7,35 @@ nothing). Merging a version bump into `main` publishes a GitHub Release with tha
 section. Each section lists only what changed since the previous version, and a released
 section is never edited afterwards (CI enforces both).
 
+## 0.6.1 — 2026-12-16
+
+### Highlights
+
+- **No more flashing windows on Windows.** While the board page was open, a terminal window
+  flashed open and shut every few seconds on Windows, even with Claude idle, and it kept going
+  after the terminal was closed. Slate now starts everything it runs on Windows without a window.
+
+### Fixed
+
+- On Windows the background board server now has a hidden console instead of none. Before, Windows
+  opened a new console window for every `git` it ran while the page polled (who you are, the
+  health check). Every program Slate starts (the board server, `git`, the session-start hook's
+  `board.py next`, `migrate`) now passes `CREATE_NO_WINDOW` on Windows, and a test fails when a
+  new one doesn't. In OpenCode, the guard and the status line start Python with `windowsHide`.
+- Two Slate commands replacing the same board server at once (the session-start hook and
+  `/slate:work`, say) no longer fail with "can't stop process": the second finds it already gone.
+- The board page asks `git` who you are at most once every 10 seconds instead of on every poll.
+- `serve --ensure` restarts a running board server that runs an older Slate, on the same port, so
+  after `/slate:upgrade` the next Slate command replaces it. Before, a server from before the
+  upgrade kept running the old code until it was stopped by hand.
+
+### Upgrade notes
+
+Run `/slate:upgrade` in each project. The next Slate command restarts the board page with the new
+code (or run `python3 kanban/board.py serve --ensure`), then reload the page. On Windows, a brief
+window once per Claude action comes from Claude Code itself, which opens one for every plugin hook;
+updating Claude Code brings its own fixes for that.
+
 ## 0.6.0 — 2026-12-07
 
 Board schema **3** (unchanged; `meta.members` and a ticket's `owner` are new optional fields).

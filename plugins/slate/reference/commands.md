@@ -135,7 +135,10 @@ Flags:
   in the background; cleans up a stale runtime file. If the port answers but isn't Slate (e.g.
   `python3 -m http.server`), it says the board is view-only there and gives the live URL. A
   running server that shows the board from its old place (started before `jira connect` /
-  `jira disconnect`, or from an older Slate that doesn't say) is restarted on the same port.
+  `jira disconnect`, or from an older Slate that doesn't say) is restarted on the same port, and
+  so is one that runs an older Slate than this board (after an upgrade).
+  On Windows the background server runs with a hidden console, so neither it nor the `git` it runs
+  flashes a window.
 - `--status` report only (read-only). `--stop` stop the recorded server and remove its file.
   (`--ensure`, `--status` and `--stop` exclude each other.)
 - `--idle-exit HOURS` (default 8; 0 = never) stop by itself after that long without a request.

@@ -18,6 +18,10 @@ import sys
 from pathlib import Path
 
 
+# Windows: run board.py without a console window of its own (no flash). 0 on macOS and Linux.
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
+
+
 def main() -> int:
     project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     board = project / "kanban" / "board.py"
@@ -27,7 +31,8 @@ def main() -> int:
     try:
         r = subprocess.run([sys.executable, str(board), "next", "--brief", "--against", plugin_root],
                            cwd=str(project), capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=9, stdin=subprocess.DEVNULL)
+                           errors="replace", timeout=9, stdin=subprocess.DEVNULL,
+                           creationflags=NO_WINDOW)
     except (OSError, subprocess.SubprocessError):
         return 0
     out = r.stdout.strip()

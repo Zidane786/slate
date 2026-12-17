@@ -55,7 +55,10 @@ SLATE.md                              project context for that board (read by ev
   pip dependencies. `index.html` loads nothing from the internet.
 - **Works on Windows, macOS, Linux, over SSH and in tmux.** Every Python entry point (board.py,
   hooks, scripts) reconfigures stdout/stderr to UTF-8; every text read/write and subprocess call
-  names `encoding="utf-8"` (`tests/test_portability.py` enforces both). UTF-8 + `\n` for every file write,
+  names `encoding="utf-8"` (`tests/test_portability.py` enforces both). Every process Slate starts
+  passes `creationflags=NO_WINDOW` (`CREATE_NO_WINDOW` on Windows, 0 elsewhere), and the background
+  board server gets a hidden console, never `DETACHED_PROCESS`, or Windows flashes a window for each
+  `git` it runs (`tests/test_no_console_windows.py`). UTF-8 + `\n` for every file write,
   pathlib, no `shell=True`, no POSIX-only calls without a Windows path. Hooks go through
   `hooks/run.sh` (finds python3 / python / py -3); on Windows, Copilot CLI runs each hook's
   `powershell` command, which goes through `hooks/run.cmd` (py -3 / python / python3).
