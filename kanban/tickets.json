@@ -1734,6 +1734,51 @@
         "number": 14,
         "state": "merged"
       }
+    },
+    {
+      "id": "SLATE-012",
+      "title": "A claim on a Backlog ticket shows as the assignee in Plane and Jira",
+      "summary": "When someone claims a ticket that is still in Backlog or Ready, Plane and Jira show them as the assignee, just like the board does.",
+      "story": "Zidane claims TRY-002 while it is still in Backlog. Slate's board says he is on it, but in Plane the work item says nobody. Once fixed, Plane shows Zidane as the assignee straight away, and clears it again when he releases the ticket.",
+      "description": "Found while trying SLATE-011 on a real self-hosted Plane. Today the assignee follows the claim only in In progress, Review, User testing and Waiting for merge, so a claim made by hand on a Backlog or Ready ticket stays on the board only. /slate:work is not affected, because it moves the ticket to In progress as it claims it. A minor fix: it ships as a patch release, 0.7.1 (the next x.x.1 after 0.7.0).",
+      "acceptance": [
+        "Claiming a Backlog or Ready ticket on a Plane board makes that person the work item's assignee",
+        "Claiming a Backlog or Ready ticket on a Jira board makes that person the issue's assignee",
+        "Releasing the claim clears the assignee again (or puts back the owner, if the ticket has one)",
+        "Moving a ticket to Done still clears the claim and the assignee as it does today"
+      ],
+      "test_scenarios": [
+        "When a ticket in Backlog on a Plane board is claimed, then the work item's assignee is the person who claimed it",
+        "When a ticket in Backlog on a Jira board is claimed, then the issue's assignee is the person who claimed it",
+        "When that claim is released, then the assignee goes back to the owner, or nobody"
+      ],
+      "user_tests": [
+        {
+          "title": "Claim a Backlog ticket on a Plane board",
+          "setup": "A test repo connected to Plane, with a ticket in Backlog",
+          "steps": [
+            "Run: python3 kanban/board.py claim <ID>",
+            "Open the ticket's work item in Plane and refresh"
+          ],
+          "expect": "You are the assignee. After release <ID>, the assignee is empty again.",
+          "required": true
+        }
+      ],
+      "technical": "Ships as patch 0.7.1. Files: board.py assignee_name (uses CLAIM_KEEP), JiraStore/PlaneStore body_for and check_claims; tests/test_plane.py, tests/test_jira.py. Risk: a claim kept on Backlog/Ready must still be cleared where it is today (done, cancelled).",
+      "phase": "TEAM",
+      "areas": [
+        "board"
+      ],
+      "priority": "P3",
+      "rank": 12,
+      "status": "backlog",
+      "depends_on": [],
+      "unlocks": [],
+      "estimate": "0.5d",
+      "labels": [
+        "bug"
+      ],
+      "handoff": []
     }
   ]
 }
