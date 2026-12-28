@@ -1475,11 +1475,7 @@
       ],
       "priority": "P1",
       "rank": 10,
-      "status": "merge_ready",
-      "claimed_by": {
-        "by": "fix/0.6.1-windows-flash",
-        "since": "2026-12-16 14:48"
-      },
+      "status": "done",
       "depends_on": [],
       "unlocks": [],
       "estimate": "0.5d",
@@ -1506,6 +1502,11 @@
           "date": "2026-12-16",
           "status": "merge_ready",
           "note": "Built: hidden console for the board server, NO_WINDOW on every process Slate starts, windowsHide in OpenCode, whoami cached 10 s, older server restarted on upgrade. Verified: 1306 tests on 3.13 and 3.9, CI green on all 6 jobs incl. the Windows window check, live upgrade on macOS, Windows user test passed. PR #13. Follow-up: Claude Code's own per-hook window on Windows is outside Slate."
+        },
+        {
+          "date": "2026-12-19",
+          "status": "done",
+          "note": "PR #13 merged by the user on 2026-12-17; released as Slate 0.6.1."
         }
       ],
       "user_checks": {
@@ -1560,6 +1561,176 @@
       "pr": {
         "url": "https://github.com/Zidane786/slate/pull/13",
         "number": 13,
+        "state": "merged"
+      }
+    },
+    {
+      "id": "SLATE-011",
+      "title": "Teams can keep the Slate board in Plane, Cloud or self-hosted",
+      "summary": "A team can keep its Slate tickets in a Plane project (Plane Cloud, or the company's own Plane), so everyone sees the same board live and people who only use Plane can follow the work.",
+      "story": "Priya's company runs its own Plane. She connects the board once, signs in with her own token, and the tickets appear in Plane as work items with the story, done-when and try-it steps. Sam pulls, signs in once, and starts a ticket: Plane shows him as its assignee at once, and Priya's agent skips it. A comment their manager writes in Plane shows up in the ticket's history.",
+      "description": "Board source: plane in SLATE.md, beside local and jira. No Plane site line means Plane Cloud; a site line points at a self-hosted Plane (same API). Tickets live in Plane as work items (state, assignee, priority, labels, module per phase, links, comments both ways); each keeps its full Slate data in a marked block at the bottom of its description. The board's shape (team list, columns, rules, priorities, phases) stays in the repo's kanban/tickets.json. Commands: plane login, logout, whoami, check, connect, disconnect, statuses, adopt. Out: two-way sync with a repo board, Plane's paid custom properties, webhooks, Jira-to-Plane in one step.",
+      "acceptance": [
+        "board.py plane connect moves a local board into a Plane project (Cloud or a self-hosted address), creating missing columns as states and one module per phase",
+        "Every board.py command and the board page work on a Plane board with the same rules and messages as on a local board",
+        "A ticket started in one clone shows as claimed in another clone at once, and two people starting the same ticket get one winner",
+        "Handoff notes become Plane comments, and comments written in Plane show up in the ticket's history once each",
+        "Changes made in Plane (title, state, assignee, priority) show up in Slate; moves that skip a Slate gate are reported, not undone",
+        "The Plane token is typed by the person in their own terminal, never printed, and agents can't read it",
+        "Every Plane error (bad token, no permission, not found, rate limit, a proxy's HTML page) gives an error line and a fix",
+        "plane disconnect brings the whole board back to kanban/tickets.json"
+      ],
+      "test_scenarios": [
+        "When a board is connected to the fake Plane, then every ticket is a work item with its Slate data and the shape stays in tickets.json",
+        "When no Plane site line is set, then board.py talks to Plane Cloud's API address",
+        "When two clones start the same ticket at once, then one is told someone else started it",
+        "When someone comments in Plane, then the comment appears once in the ticket's history",
+        "When Plane answers 429, then board.py waits and carries on",
+        "When the token is wrong, then the error says how to sign in again and the token is never printed",
+        "When a description is saved over Slate's newer data, then Slate reports it",
+        "When connect then disconnect run, then the local board is the same as before"
+      ],
+      "user_tests": [
+        {
+          "title": "One board in Plane for two clones",
+          "setup": "A Plane project you can use (Plane Cloud or your company Plane) and your personal access token. Two clones of a repo with a Slate board.",
+          "steps": [
+            "In clone 1 run python3 kanban/board.py plane login in your own terminal",
+            "Run python3 kanban/board.py plane connect --workspace WS --project KEY --migrate yes",
+            "Open the Plane project: each ticket is a work item with its story and done-when",
+            "In clone 2 (after git pull and plane login) run python3 kanban/board.py claim <ID>",
+            "In clone 1 run python3 kanban/board.py show <ID>"
+          ],
+          "expect": "Plane shows the work items, the claim from clone 2 appears in clone 1 at once, and Plane shows you as the assignee.",
+          "required": true
+        }
+      ],
+      "technical": "Plan: docs/plans/2026-12-19-plane-boards.md (technical contract). board.py: PlaneClient (urllib, X-API-Key, /api/v1/, trailing slashes, cursor pages, 429 Retry-After), PlaneStore beside JiraStore behind the same seam, plane_* commands, doctor, guard (SLATE_PLANE_TOKEN). tests/fake_plane.py + tests/test_plane.py. Risks: description round-trip through Plane's sanitizer and editor; 60 requests a minute.",
+      "plan_doc": "docs/plans/2026-12-19-plane-boards.md",
+      "phase": "TEAM",
+      "areas": [
+        "board",
+        "docs"
+      ],
+      "priority": "P1",
+      "rank": 11,
+      "status": "merge_ready",
+      "claimed_by": {
+        "by": "feat/0.7.0-plane",
+        "since": "2026-12-19 17:18"
+      },
+      "depends_on": [],
+      "unlocks": [],
+      "estimate": "5d",
+      "labels": [
+        "plane"
+      ],
+      "handoff": [
+        {
+          "date": "2026-12-19",
+          "status": "in_progress",
+          "note": "Started on feat/0.7.0-plane; plan: fake Plane + contract tests first, then PlaneClient/PlaneStore, commands, docs."
+        },
+        {
+          "date": "2026-12-19",
+          "status": "review",
+          "note": "Built Plane boards (PlaneStore, plane login/check/connect/disconnect/statuses/adopt, doctor checks, guard for SLATE_PLANE_TOKEN), fake Plane from Plane's source, 0.7.0 docs. Tests: 58 Plane end-to-end + 25 unit + 9 fake; full suite 1400 passed on 3.13 and 3.9; plugin validate --strict ok."
+        },
+        {
+          "date": "2026-12-19",
+          "status": "user_testing",
+          "note": "Review fixed: empty board right after a page save, people's comments starting with 'Slate' skipped, a create or comment retried after a proxy timeout made twice, two claims in the same second; plus the doubled board.py in login hints and the merge driver check on Plane boards. Ready for you to try on a real Plane: Test 1 (two clones, one board in Plane)."
+        },
+        {
+          "date": "2026-12-28",
+          "status": "merge_ready",
+          "note": "Built Plane boards (0.7.0); user test passed on the self-hosted Plane; live run of all 51 commands; full suite 1404 passed on 3.13 and 3.9; PR https://github.com/Zidane786/slate/pull/14 (draft); follow-ups: workspace default, old workspace-scoped tokens."
+        }
+      ],
+      "user_checks": {
+        "0": {
+          "result": "pass",
+          "date": "2026-12-28",
+          "note": "Self-hosted Plane (projects.godigitaltc.com): connect made 3 work items, 5 new states, 7 drafts from existing items; claim TRY-002 in clone2 showed in clone1's show at once; next skipped it. Assignee in Plane not shown in the paste."
+        }
+      },
+      "item_checks": {
+        "acceptance:0": {
+          "date": "2026-12-19",
+          "evidence": "test_when_a_board_is_connected_…, test_add_status_creates_the_state_in_plane…, test_a_new_phase_becomes_a_module; Cloud default + self-hosted site tests"
+        },
+        "acceptance:1": {
+          "date": "2026-12-19",
+          "evidence": "tests/test_plane.py (58 tests: status, next, show, set, new, edit, note, link, assign, remove/restore, add-status, add-phase, doctor, board page GET+POST); full suite 1400 passed on 3.13 and 3.9"
+        },
+        "acceptance:2": {
+          "date": "2026-12-19",
+          "evidence": "test_a_claim_is_seen_by_everyone_at_once, test_when_two_clones_start_the_same_ticket_at_once_one_is_told"
+        },
+        "acceptance:3": {
+          "date": "2026-12-19",
+          "evidence": "test_status_handoffs_become_plane_comments, test_when_someone_comments_in_plane_it_appears_once_in_the_history"
+        },
+        "acceptance:4": {
+          "date": "2026-12-19",
+          "evidence": "test_title_priority_and_assignee_changed_in_plane_show_up, test_a_plane_move_without_a_merged_pr_is_reported_not_undone, test_a_plane_move_slate_cannot_accept_keeps_the_board_valid"
+        },
+        "acceptance:5": {
+          "date": "2026-12-19",
+          "evidence": "login tests (token via --token-stdin, never in output, file 0600); guard blocks SLATE_PLANE_TOKEN (test_guard_secrets.py)"
+        },
+        "acceptance:6": {
+          "date": "2026-12-19",
+          "evidence": "tests: wrong/revoked token, member without admin, project/workspace not there, 429 waited out, proxy HTML page, Plane unreachable"
+        },
+        "acceptance:7": {
+          "date": "2026-12-19",
+          "evidence": "test_connect_then_disconnect_gives_back_the_same_board"
+        },
+        "test:0": {
+          "date": "2026-12-19",
+          "evidence": "tests/test_plane.py::test_when_a_board_is_connected_every_ticket_is_a_work_item_and_the_shape_stays_in_the_repo"
+        },
+        "test:1": {
+          "date": "2026-12-19",
+          "evidence": "test_plane.py + test_plane_units.py::test_when_no_plane_site_is_set_then_plane_cloud_is_used"
+        },
+        "test:2": {
+          "date": "2026-12-19",
+          "evidence": "tests/test_plane.py::test_when_two_clones_start_the_same_ticket_at_once_one_is_told"
+        },
+        "test:3": {
+          "date": "2026-12-19",
+          "evidence": "tests/test_plane.py::test_when_someone_comments_in_plane_it_appears_once_in_the_history"
+        },
+        "test:4": {
+          "date": "2026-12-19",
+          "evidence": "tests/test_plane.py::test_rate_limits_are_waited_out"
+        },
+        "test:5": {
+          "date": "2026-12-19",
+          "evidence": "test_login_with_a_wrong_token_saves_nothing_and_never_prints_it, test_a_revoked_token_says_how_to_sign_in_again"
+        },
+        "test:6": {
+          "date": "2026-12-19",
+          "evidence": "tests/test_plane.py::test_when_a_description_is_saved_over_slates_newer_data_slate_reports_it"
+        },
+        "test:7": {
+          "date": "2026-12-19",
+          "evidence": "tests/test_plane.py::test_connect_then_disconnect_gives_back_the_same_board"
+        }
+      },
+      "commits": [
+        {
+          "sha": "cd4fa37b392e5e46061ec0d16f336412684dc91e",
+          "date": "2026-12-28",
+          "message": "SLATE-011: Plane boards (Cloud or self-hosted), Slate 0.7.0",
+          "branch": "feat/0.7.0-plane"
+        }
+      ],
+      "pr": {
+        "url": "https://github.com/Zidane786/slate/pull/14",
+        "number": 14,
         "state": "draft"
       }
     }
