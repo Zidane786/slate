@@ -35,6 +35,19 @@ helps with:
 - moving the board back into git (`jira disconnect --dry-run`, then `jira disconnect`, on a yes);
 - moving a local board into Jira (`/slate:init` step 4c).
 
+**A board in Plane (SLATE.md `Board source: plane`) needs no ticket syncing either:** the
+tickets live in one shared Plane project, so `diff` and `sync` say "not needed here". Its
+`kanban/tickets.json` holds only the board's shape (team list, columns, rules, phases) and goes
+through git like code: the merge driver merges it, and a conflict in it is sorted out as in
+step 3. For a Plane board, this skill also helps with:
+- `doctor` `plane-*` problems, using each problem's `fix:` and `ask the user:` lines;
+- moving the tickets back into git (`plane disconnect --dry-run`, then `plane disconnect`, on a
+  yes; the Plane work items stay as they are), then committing SLATE.md and `kanban/tickets.json`;
+- moving a local board into Plane (`/slate:init` step 4d: `plane check`, `plane connect
+  --dry-run`, then `plane connect` on a yes, then commit SLATE.md and `kanban/tickets.json`);
+- moving a board from Jira to Plane: through local, never straight (`jira disconnect`, commit,
+  then `/slate:init` step 4d).
+
 ## Step 0: version check, board server and where we are
 
 1. `ROOT` = `${CLAUDE_PLUGIN_ROOT}` (filled in by Claude Code or Copilot CLI). If it still reads literally,

@@ -52,7 +52,10 @@ their own terminal; one unlock = one edit).
    line says you're not signed in): say "This board lives in Jira and you aren't signed in on this
    machine. `/slate:init` gets you set up." and stop. An expired token: ask the user to run
    `python3 kanban/board.py jira login` in a separate terminal window (the `!` prompt can't type
-   answers). Never ask for the token.
+   answers). Never ask for the token. A **Plane board** (`Board source: plane`) the same way: not
+   signed in → `/slate:init`; a deleted token → the user runs `python3 kanban/board.py plane
+   login` in a separate terminal window. On a Plane board, phase and team list changes are saved
+   to `kanban/tickets.json` (the board's shape): remind the user to commit them.
 8. If any board.py command prints a board-of-record warning, stop and ask before writing
    (see `/slate:sync`).
 
@@ -145,9 +148,9 @@ Apply the **ticket writing rules** and **field guide** below. Ask the user to ch
 merge or reorder until they're happy.
 
 **Owners.** When the board has team members (`python3 kanban/board.py members`), or SLATE.md
-says `Board source: jira`, ask who owns each ticket. Suggest by role: when the user says "the
+says `Board source: jira` or `plane`, ask who owns each ticket. Suggest by role: when the user says "the
 game developer does this", run `members --role "game developer"` and offer those names, with the
-person who owns the fewest open tickets first. Show the owner on the card. On a Jira board a
+person who owns the fewest open tickets first. Show the owner on the card. On a Jira or Plane board a
 ticket nobody is named for is owned by whoever creates it. Ask "Is that you, or someone else?"
 when it matters. A name not on the team: ask "Add <name> to the team?" (`add-member`), or assign
 anyway only on a yes (`--not-member`). Owners are set after saving (step ⑥).

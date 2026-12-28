@@ -5,9 +5,10 @@ a time with tests, review, your own check and the commit/PR recorded on the tick
 in charge: the agent (Claude Code, GitHub Copilot CLI or OpenCode V2) builds one ticket per request, parks it
 in **Waiting for merge**, and stops; it moves to Done only after you say the PR is merged.
 The board lives in git (`kanban/tickets.json`) or, for a team working at once, in a Jira project
-(`board.py jira connect`), with the same commands and rules either way. `board.py jira check`
-says what is still missing in Jira, and teammates join with `/slate:init` (it adds them to the
-team list with their Jira name and login email, asking only their role).
+(`board.py jira connect`) or a Plane project, Plane Cloud or self-hosted (`board.py plane
+connect`), with the same commands and rules either way. `board.py jira check` and `plane check`
+say what is still missing, and teammates join with `/slate:init` (it adds them to the team list
+with their Jira or Plane name and email, asking only their role).
 
 ## Install
 
@@ -125,5 +126,49 @@ OpenCode V1 is not supported yet.
 `/slate:init` asks which AI tools the team uses and sets up OpenCode's files only when OpenCode is
 one of them (SLATE.md `Agent tools:`). Started without it? Add `opencode` to that line and run
 `/slate:upgrade`.
+
+## Where the board lives: local, Jira or Plane
+
+`SLATE.md`'s `Board source:` line says where the tickets are: `local` (`kanban/tickets.json` in
+git), `jira` (a Jira Cloud project) or `plane` (a Plane project, on Plane Cloud or your own
+Plane). `/slate:init` asks; `board.py jira connect` or `plane connect` moves a board, and
+`disconnect` brings it back. "(instead)" marks what Slate does where Plane lacks what Jira has.
+
+| Capability | Slate board (`tickets.json` + page) | Jira | Plane (Cloud or self-hosted) |
+|---|---|---|---|
+| Where tickets live | `kanban/tickets.json` in git | Jira issues | Plane work items |
+| Shared live, no git pull | no (after pull/push) | yes | yes |
+| Slate's full ticket data | the ticket's JSON | hidden issue property | (instead) "Slate data" block at the bottom of the description, visible, marked "don't edit" |
+| Board shape (team, columns, rules, priorities, phases) | `meta` in `tickets.json` | hidden project property (live) | (instead) `meta` in the repo's `tickets.json`, through git and PRs |
+| Next ticket id | highest + 1 | highest + 1, label check | highest + 1; Plane refuses a duplicate id, that run goes again |
+| Readable ticket for people | board page drawer | Jira description | Plane description |
+| Columns | `meta.statuses` | Jira statuses (Jira admin; per issue type workflows) | Plane states (project admin; a group per role; any move allowed) |
+| Workflow rules, deps, user tests, merged-PR gate | board.py | board.py; moves in Jira that skip a gate are reported | same as Jira |
+| Phases | `phases` | Epics | Modules |
+| Claims / owner | branch | Jira assignee (person + branch) | Plane assignee (person + branch) |
+| Team list | `meta.members` | checked against Jira assignable users | checked against Plane project members |
+| Priorities | P0–P3 | Highest/High/Medium/Low | urgent/high/medium/low |
+| Labels and areas | labels | Jira labels | Plane labels (made when needed) |
+| Bugs | `bug` + `fixes-ID` labels | Bug issue type | (instead) `bug` label (issue types are paid-only in Plane) |
+| Sub-tasks | none | Jira sub-tasks, read-only | sub-work-items, read-only |
+| Handoff notes and comments | history | comments both ways | comments both ways; (instead) read when a ticket is shown, written or changed |
+| Commits and PR | ticket fields | remote links | links |
+| Dependencies | `depends_on` | "is blocked by" links | (instead) Slate data + the description |
+| Ticket order | `rank` | Jira rank (best effort) | (instead) Slate's rank only |
+| Removed tickets | `meta.removed` | `slate-removed` label + data | `slate-removed` label + data flag |
+| Two people at once | write lock + git merge driver | change check, run again; claim race check | same, plus a revision check for overwritten descriptions |
+| Board page | live, from the file | live, reads Jira (~4 s) | live, reads Plane (at most every 15 s) |
+| Login | none | email + API token | personal access token |
+| Self-hosted | n/a | no (Cloud only) | yes (`Plane site:`) |
+| Bring in existing items | n/a | `jira adopt` | `plane adopt` |
+| Rate limits | none | waited out | 60 a minute, waited out |
+| Offline | yes | no | no |
+| Commands not needed | none | init, diff, sync, merge driver, unlock | init, diff, sync |
+| Health checks | `doctor` | `doctor`, `jira check` | `doctor`, `plane check` |
+
+Each person signs in to Jira or Plane once, in their own terminal (`jira login`, `plane login`);
+the login stays in `~/.slate/credentials.json` on their machine, and the plugin stops agents from
+reading it. Not yet: keeping a repo board and Plane in step both ways (`Board source: both` is
+local + Jira), and moving a board straight from Jira to Plane (go through local).
 
 Full docs, design and source: https://github.com/Zidane786/slate · Changes: [CHANGELOG.md](CHANGELOG.md)

@@ -44,6 +44,8 @@ CREDS = os.path.join(HOME, ".slate", "credentials.json")
     ("Bash", {"command": "cat ~/.slate/credentials.json"}),
     ("Bash", {"command": "echo $SLATE_JIRA_TOKEN"}),
     ("Bash", {"command": "printenv SLATE_JIRA_TOKEN | pbcopy"}),
+    ("Bash", {"command": "echo $SLATE_PLANE_TOKEN"}),
+    ("Bash", {"command": "printenv SLATE_PLANE_TOKEN | pbcopy"}),
     ("Bash", {"command": "SLATE_HOME=/tmp/x python3 kanban/board.py jira whoami"}),
     ("Bash", {"command": f"python3 -c \"print(open('{CREDS}').read())\""}),
     ("PowerShell", {"command": "Get-Content $HOME\\.slate\\credentials.json"}),
@@ -67,7 +69,7 @@ CREDS = os.path.join(HOME, ".slate", "credentials.json")
 def test_agents_cannot_touch_the_jira_login(tool: str, tool_input: Dict[str, Any]) -> None:
     r = run(claude(tool, tool_input))
     assert r.returncode == 2, (tool, tool_input, r.stdout, r.stderr)
-    assert "Jira login stays private" in r.stderr and "jira login" in r.stderr
+    assert "stay private" in r.stderr and "jira login" in r.stderr
 
 
 def test_a_custom_slate_home_is_protected_too(tmp_path: Path) -> None:

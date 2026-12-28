@@ -7,6 +7,115 @@ nothing). Merging a version bump into `main` publishes a GitHub Release with tha
 section. Each section lists only what changed since the previous version, and a released
 section is never edited afterwards (CI enforces both).
 
+## 0.7.0 — 2026-12-19
+
+Board schema **3** (unchanged).
+
+### Highlights
+
+- **A team can share one Slate board in Plane.** Plane (plane.so, the open-source Jira
+  alternative) is a third place a board's tickets can live, beside `kanban/tickets.json` and Jira.
+  It works with Plane Cloud and with a team's own Plane. Claims, moves, notes and ticks reach
+  everyone at once, and every board command, the board page and every Slate rule work the same.
+  Slate talks to Plane's API from `board.py` itself, so there is nothing extra to install.
+- **The board's shape stays in the repo.** On a Plane board only the tickets live in Plane. The
+  team list, columns, rules, priorities and phases stay in `kanban/tickets.json` (with no tickets)
+  and go through git and PRs like code.
+
+### Added
+
+- `board.py plane login | logout | whoami | check | connect | disconnect | statuses | adopt`.
+  - `login` asks for the person's own Plane personal access token in their own terminal, without
+    showing it (`--site URL` for a self-hosted Plane; `--token-stdin` for scripts).
+  - `check` is read-only and says what is in place in Plane and what to ask for: login, project,
+    membership, columns, work items already there, whether this clone uses the board, and the
+    team list. It ends with the `plane connect … --dry-run` line to run next.
+  - `connect --workspace SLUG --project KEY [--site URL] --migrate yes|no [--dry-run]` creates
+    the missing Plane states, one module per phase and one work item per ticket, brings work items
+    already in the project in as drafts, writes SLATE.md's Plane lines and leaves
+    `kanban/tickets.json` with only the board's shape. A connect that stopped half-way carries on
+    when run again. `disconnect` brings the tickets back into `kanban/tickets.json`; the work items
+    stay in Plane.
+  - `statuses [--create]` compares Slate's columns with the project's states and (for a project
+    admin) adds the missing ones: draft and backlog → backlog, ready → unstarted, in progress,
+    review, user testing and waiting for merge → started, done → completed, cancelled → cancelled.
+  - `adopt KEY… | --all [--as ID]` brings work items that aren't on the board in as drafts.
+- Each ticket is a Plane work item named `[ACME-014] Title`, with the label `slate`. Its state is
+  the column, its assignee the owner and claim, its priority urgent / high / medium / low for
+  P0–P3, its labels Slate's labels and areas (`area-<name>`, `bug`). Commits and the PR are links.
+  Handoff notes are comments, and comments written in Plane come into the ticket's history (read
+  when a ticket is shown, written or changed). Sub-work-items show, read only, in `show <ID>`.
+- Each work item's description is the ticket in plain words, then a "Slate data" block at the end
+  that holds the whole ticket: visible, and marked "kept by Slate, please don't edit".
+- SLATE.md settings: `Board source: plane`, `Plane site:` (only for a self-hosted Plane; left out
+  = Plane Cloud, and `app.plane.so` is read as Plane Cloud), `Plane workspace:`, `Plane project:`,
+  and optional `Plane statuses: review=In Review` and `Plane priorities: P0=urgent`.
+- Changes made in Plane come back to the board: title, state, assignee, priority and a `bug`
+  label. A move that skipped a Slate gate is reported with an `ask the user:` line ("From Plane")
+  and never undone; a move that breaks a Slate rule is put back and reported.
+- Two people at once: the next id is the highest in Plane + 1, and Plane refuses a duplicate, so
+  two people creating a ticket together never share an id (one run goes again). Before a write
+  Slate checks that nobody changed the same work items in Plane in between (if someone did, the
+  command runs once more). Two claims on one ticket have exactly one winner. Each Slate data block
+  carries a revision, and Slate reports when one goes back (someone saved the description in
+  Plane over Slate's write).
+- Plane allows 60 requests a minute per token: Slate waits out a "slow down" answer and carries
+  on. The board page server reads Plane at most every 15 seconds.
+- `doctor` on a Plane board: `plane-login-missing`, `plane-unreachable`, `plane-statuses-missing`,
+  `plane-untagged`, `plane-changed`, and the note `plane-not-on-board`.
+- `/slate:init` offers local, Jira or Plane. For Plane it asks Plane Cloud or the team's own
+  address, the workspace and the project, has the person sign in in their own terminal, then runs
+  `plane check`, `plane connect --dry-run` and `plane connect`. A teammate whose clone says
+  `Board source: plane` is walked through joining.
+
+### Changed
+
+- `Board source:` accepts `plane`. `init`, `diff` and `sync` say they aren't needed on a Plane
+  board; the merge driver and `unlock` still work there, for the shape file.
+- `add-member`, `edit-member --email` and `assign` on a Plane board check that the person is
+  exactly one member of the Plane project. Changing the team list needs no Plane admin: it is in
+  the repo.
+- The board page server records `plane:SITE/WORKSPACE/PROJECT` as its storage, and is restarted
+  on the same port by `plane connect` and `plane disconnect`.
+- `show <ID>` names who wrote a comment that came from Jira or Plane ("Sam Lee wrote in Plane: …").
+- In Plane only project admins add labels. When a member's ticket uses a label Plane doesn't have
+  yet, the ticket keeps it in its Slate data and Slate says to ask an admin to add it; the command
+  still goes through.
+- After `plane login --site URL`, the Plane you signed in to is the default for `plane check`,
+  `plane connect` and `plane whoami` while SLATE.md names no Plane yet, so `--site` is typed once.
+  `--site` still picks another Plane, and once a board is connected SLATE.md's `Plane site:` decides.
+- `--project` takes the project's name as well as its identifier (`--project "Slate-Test"` finds
+  `SLATE`). Work items already in the project become drafts in Plane's own order (ACME-1 first).
+- A command that changes a Plane board's shape (a phase, a column, the team list) reminds you to
+  commit and push `kanban/tickets.json`. A clone that hasn't pulled it yet, while Plane already has
+  tickets using the change, is told exactly that ("TRY-003 is in phase P2, which this copy …
+  doesn't have"), with `git pull` as the fix, instead of being told the board is broken.
+- `doctor` checks the merge driver on a Plane board too (git still merges the shape file).
+  `plane disconnect` also brings in comments on finished tickets, and names any work item whose
+  Slate data can't be read (`plane adopt --all` brings those in as drafts first).
+
+### Fixed
+
+- The sign-in hint printed by `jira check`, `plane check` and a missing login named
+  `kanban/board.py` twice (`python3 kanban/board.py kanban/board.py jira login`); it runs now.
+
+### Security
+
+- The guard hook also keeps the Plane login private: agents can't read or change
+  `~/.slate/credentials.json` or `SLATE_PLANE_TOKEN`, in Claude Code, Copilot CLI and OpenCode.
+- `SLATE_PLANE_TOKEN` is sent only to Plane Cloud, this machine, or the site `SLATE_PLANE_SITE`
+  names, so a cloned repo's SLATE.md can't send it elsewhere. Redirects to another host are
+  refused, and certificate checks are never switched off.
+
+### Upgrade notes
+
+Run `/slate:upgrade` in each project; nothing else is needed, and a board that stays local or in
+Jira makes no Plane calls. Projects that use OpenCode get the refreshed guard from the upgrade. To
+move a board to Plane: `plane login` in your own terminal, `plane check`, `plane connect
+--dry-run`, then `plane connect`, and commit SLATE.md and `kanban/tickets.json`. A board in Jira
+goes through local first (`jira disconnect`, then `plane connect`). Not in this version: keeping a
+repo board and Plane in step both ways, Plane's paid custom properties, and webhooks.
+
 ## 0.6.1 — 2026-12-16
 
 ### Highlights

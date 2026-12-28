@@ -36,11 +36,16 @@ Rules that hold for every command:
   `/slate-plan`, … (no colon); the rest of this reference still applies unchanged. After an
   upgrade restart OpenCode (or its background service): a stale service hides plugin changes.
 - **Where the board lives.** `SLATE.md`'s `Board source:` line says it: `local` (or no line) is
-  `kanban/tickets.json` in git; `jira` is a Jira project (see **Jira boards** below). Every command,
-  rule and message is the same either way; only the storage changes. On a Jira board there is no
-  `tickets.json`, `init`/`diff`/`sync`/`merge-driver`/`unlock`/`lock` say they aren't needed, a
-  Jira key (`ACME-123`) works wherever a ticket id does, and changes people make in Jira show up
-  in `status` and `doctor` ("From Jira").
+  `kanban/tickets.json` in git; `jira` is a Jira project (see **Jira boards** below); `plane` is a
+  Plane project, Plane Cloud or self-hosted (see **Plane boards** below); `both` is local and Jira.
+  Every command, rule and message is the same either way; only the storage changes. On a Jira board
+  there is no `tickets.json`, `init`/`diff`/`sync`/`merge-driver`/`unlock`/`lock` say they aren't
+  needed, a Jira key (`ACME-123`) works wherever a ticket id does, and changes people make in Jira
+  show up in `status` and `doctor` ("From Jira"). On a Plane board `kanban/tickets.json` keeps only
+  the board's shape (team list, columns, rules, priorities, phases; no tickets) and goes through git
+  like code; `init`/`diff`/`sync` say they aren't needed, the merge driver and `unlock` still work
+  for the shape file, a Plane work item id (`ACME-12`) works wherever a ticket id does, and changes
+  people make in Plane show up in `status` and `doctor` ("From Plane").
 
 ## Read (never changes anything)
 
@@ -50,10 +55,10 @@ What to work on: open tickets to resume (in_progress / review / user_testing rol
 ticket. Tickets claimed by someone else are shown as "on: <name>" and never offered; tickets in
 a finished state (flag `terminal`: done, cancelled and states like them) never are either.
 Flags: `--brief` (one line, used by the session hook), `--json`, `--against PLUGIN_ROOT`,
-`--as NAME` (who you are for claims; default the git branch; on a Jira board "Your Name (branch)"),
+`--as NAME` (who you are for claims; default the git branch; on a Jira or Plane board "Your Name (branch)"),
 `--mine` (only tickets owned by you or by nobody; "you" is your name and the team member matched
 to you by email, then name: see "Who `me` is").
-Use it when: picking or resuming work, or starting a session. On a shared (Jira) board, `--mine`.
+Use it when: picking or resuming work, or starting a session. On a shared (Jira or Plane) board, `--mine`.
 
 #### `list`
 Next N ready tickets in build order; unscheduled phases and others' claims are skipped.
@@ -64,8 +69,10 @@ Use it when: showing the user what comes after the next ticket.
 One ticket in full, plain text: fields, `[x]` ticks with evidence, user-test results, commits,
 PR, claim, history. On a Jira board it ends with the issue's Jira sub-tasks (key, title, status,
 assignee) under "Jira sub-tasks (read only …)": they are managed in Jira, and Slate never changes
-or stores them (no sub-tasks, no extra lines). Flags: `ID`, `--json` (the ticket as Slate keeps
-it, without sub-tasks).
+or stores them (no sub-tasks, no extra lines). On a Plane board it reads the ticket's Plane
+comments first (so they are in its history) and ends with the work item's sub-work-items under
+"Plane sub-work-items (read only …)", the same way. Flags: `ID`, `--json` (the ticket as Slate
+keeps it, without sub-tasks or sub-work-items).
 Use it when: reading a ticket before working, reviewing or answering about it.
 
 #### `status`
@@ -122,7 +129,8 @@ Serves the `kanban/` folder **plus** a small JSON API, so clicks on the board pa
 board changes through the same code paths as the CLI (checks, gates, path rules, write lock;
 refusals come back with their fix text; history notes carry `via: "board page"`). Binds
 127.0.0.1; a per-run token is required on writes. Writes `kanban/.slate-serve.json`
-{pid, host, port, url, storage, …} while running (`storage`: `local` or `jira:SITE/PROJECT`, also
+{pid, host, port, url, storage, …} while running (`storage`: `local`, `jira:SITE/PROJECT` or
+`plane:SITE/WORKSPACE/PROJECT`, also
 in `/api/info`) and logs background runs to `kanban/.slate-serve.log`.
 Flags:
 - `--port N` (default 8088, or `Board port:` in SLATE.md); a taken port → the next free one,
@@ -135,7 +143,8 @@ Flags:
   in the background; cleans up a stale runtime file. If the port answers but isn't Slate (e.g.
   `python3 -m http.server`), it says the board is view-only there and gives the live URL. A
   running server that shows the board from its old place (started before `jira connect` /
-  `jira disconnect`, or from an older Slate that doesn't say) is restarted on the same port, and
+  `jira disconnect` / `plane connect` / `plane disconnect`, or from an older Slate that doesn't
+  say) is restarted on the same port, and
   so is one that runs an older Slate than this board (after an upgrade).
   On Windows the background server runs with a hidden console, so neither it nor the `git` it runs
   flashes a window.
@@ -173,7 +182,7 @@ Flags: `--title --summary --phase` (required), `--story --description --visual -
 --plan-doc --priority --estimate --after ID`, repeatable `--acceptance TEXT --test TEXT
 --user-test-json JSON`, repeatable or comma lists `--areas --depends --labels`; bugs:
 `--bug --fixes ID,… [--reopen]`; `--owner NAME|me [--not-member]`; `--dry-run`.
-On a Jira board a new ticket is owned by whoever creates it unless `--owner` names someone.
+On a Jira or Plane board a new ticket is owned by whoever creates it unless `--owner` names someone.
 Use it when: one quick ticket, or a bug found while working another ticket (`--bug --fixes`).
 `--reopen` only after the user agreed to reopen a done / merge_ready ticket. No draft-role status
 on the board → `--draft` refuses with an `add-status` fix.
@@ -318,14 +327,18 @@ are optional: with none, `--to`/`--owner` take any name.
 
 **Who `me` is.** The person running the command: on a Jira board the signed-in Jira user (their
 Jira name, their login email — the stored sign-in's email or `SLATE_JIRA_EMAIL` — and the
-account's email when Jira shows it); on a local board git's `user.name` and `user.email`. They are
+account's email when Jira shows it); on a Plane board the signed-in Plane user (their full name in
+Plane, else their display name, and their Plane email); on a local board git's `user.name` and
+`user.email`. They are
 matched to a team member by **email first, then name**, so a member listed under another name
 with the same email is still you. Used by `assign --to me`, `new --owner me`, `next --mine`,
-`members --me` and `jira check`. On a Jira board `me` as an owner is always your own Jira account.
+`members --me`, `jira check` and `plane check`. On a Jira or Plane board `me` as an owner is always
+your own account there.
 
 On a Jira board, changing the team list needs **Administer projects** in the project (tickets
 don't). Without it, `add-member` refuses and prints the exact line a project admin runs:
-`add-member "<Jira name>" --role "<role>" --email <email>`.
+`add-member "<Jira name>" --role "<role>" --email <email>`. On a Plane board the team list is in
+the repo's `kanban/tickets.json`, so no Plane admin is needed: the change goes through git and PRs.
 
 #### `members`
 Who is on the team, their roles, and how many open tickets each owns.
@@ -339,18 +352,21 @@ whether to offer "add you to the team list".
 #### `add-member`
 Add a person. Flags: `NAME` (or `me`), repeatable `--role ROLE`, `--email EMAIL`.
 `add-member me --role ROLE` adds the person running it: on a Jira board their Jira name and login
-email (the token is never shown), on a local board git's `user.name` and `user.email` (no git
+email (the token is never shown), on a Plane board their Plane name and email, on a local board
+git's `user.name` and `user.email` (no git
 email → added without one); it refuses `--email`, and refuses when you are already on the list
 (same email, or same name; fix: `edit-member`). On a Jira board `add-member NAME` checks that the
 email (or, without one, the name) finds **exactly one** Jira user who can be assigned issues in
-the project; otherwise it refuses with `ask the user:` naming who matched, and nothing is saved.
-A local board makes no Jira call. Refuses a name already on the team (fix: `edit-member`).
+the project (on a Plane board, exactly one member of the Plane project); otherwise it refuses
+with `ask the user:` naming who matched, and nothing is saved. A local board makes no Jira or Plane
+call. Refuses a name already on the team (fix: `edit-member`).
 Use it when: the user names someone new, `/slate:init` / `/slate:upgrade` asks who is on the
 team, or the user answers "add you to the team list?" (`add-member me`).
 
 #### `edit-member`
 Change a person. Flags: `NAME`, repeatable `--role ROLE` (replaces), `--add-role ROLE`,
-`--email EMAIL` (`""` removes it; on a Jira board it must find exactly one assignable Jira user,
+`--email EMAIL` (`""` removes it; on a Jira board it must find exactly one assignable Jira user, on
+a Plane board exactly one member of the Plane project,
 as for `add-member`), `--rename NEW` (tickets they own follow).
 Use it when: someone's roles, email or name change.
 
@@ -362,10 +378,11 @@ Use it when: someone leaves the team.
 #### `assign`
 Set or clear a ticket's owner (a history line records it).
 Flags: `ID[,ID…]`, `--to NAME|me` or `--nobody`, `--not-member` (someone not on the team, only
-after the user agreed). `me` is your Jira account on a Jira board; on a local board the team member
+after the user agreed). `me` is your own account on a Jira or Plane board; on a local board the team member
 whose email (then name) matches git's `user.email` / `user.name`, else git's `user.name`. On a Jira
 board the owner is the issue's assignee and must be a Jira user who can be assigned there (a team
-member is found by their email).
+member is found by their email); on a Plane board the owner is the work item's assignee and must
+be a member of the Plane project.
 `edit ID owner=…` refuses and points here.
 Use it when: the user says who owns a ticket, or planning settled an owner.
 
@@ -647,6 +664,120 @@ Jira (`jira check` after `jira login`, before `connect --dry-run`); a teammate j
 (`/slate:init` runs `jira check` for them); `doctor` reports a `jira-*` problem; teammates
 created issues straight in Jira.
 
+## Plane boards
+
+A board can keep its tickets in a Plane project (plane.so, the open-source Jira alternative), on
+Plane Cloud or on a team's own Plane. Like Jira, the team shares one live board: claims, moves and
+notes are seen by everyone straight away, and every command and rule works the same. Unlike Jira,
+the board's **shape** stays in the repo: `kanban/tickets.json` keeps `meta` (team list, columns,
+rules, priorities) and `phases` with an empty ticket list, and changes to it travel through git
+and PRs like code. Mapping:
+
+| Slate | Plane |
+|---|---|
+| ticket | work item named `[ACME-014] Title` (external id = the Slate id), label `slate` |
+| summary, story, picture, details, done when, tests, needs first, try it yourself, technical notes | the work item's description (readable in Plane; Slate rewrites it on every change) |
+| everything else (ticks, history, claims, user-test results) | a "Slate data" block at the end of the description: visible, marked "kept by Slate, please don't edit" |
+| status (column) | Plane state of the same name (created by `connect` / `statuses --create`, or mapped in SLATE.md `Plane statuses:`) |
+| owner, claim | assignee (person + branch) |
+| priority P0–P3 | urgent, high, medium, low (or `Plane priorities:` in SLATE.md) |
+| phase | module `[PHASE] Name` |
+| labels, areas | Plane labels (`bug`, `area-<name>`, …; made when needed) |
+| bug tickets | the `bug` label (issue types are paid-only in Plane) |
+| handoff notes | comments; comments people write in Plane come back as history notes |
+| commits, PR | work item links |
+| dependencies, rank | Slate data only (dependencies also show in the description) |
+| `remove` | label `slate-removed` and a flag in the Slate data; work items are never deleted |
+| sub-work-items | read only: listed by `show`, never written, stored or turned into tickets |
+
+Ids stay Slate ids (`ACME-014`); a Plane work item id (`ACME-12`) works anywhere an id does. When
+Plane and the board disagree on a field Plane shows (title, state, assignee, priority) and the
+change was made in Plane, Plane wins; a `bug` label added in Plane makes the ticket a bug. A move
+in Plane that breaks a Slate rule is put back and reported; one that skipped a gate (done without
+a merged PR) is reported, never undone: `status` and `doctor` print them under "From Plane" with
+`ask the user:` lines. Labels people add in Plane are kept. Plane's list has no comments, so Slate
+reads a ticket's comments when it is shown (`show`), written, or changed in Plane.
+
+The next id is the highest id in Plane + 1. Plane refuses a second work item with the same external
+id, so two people creating a ticket at once never get the same id: one run is told and goes again.
+Plane has no locking: before writing, Slate checks that each work item it changes wasn't changed in
+Plane since it read it (changed → the command runs once more by itself). Two people starting the
+same ticket at once: one wins, the other is told who has it. Each Slate data block carries a
+revision; when one goes back (someone saved the description in Plane over Slate's write), Slate
+reports it with the ticket to check.
+
+Plane allows 60 requests a minute per token. When Plane says "slow down" (429), Slate waits as long
+as Plane asks and carries on. The board page server reads Plane at most every 15 seconds.
+
+First-time setup in Plane (once per team, before `connect`): a Plane workspace (Plane Cloud, or a
+self-hosted Plane at its own address) and a project in it; the connecting person a project admin
+(to add states for Slate's columns; or map columns with `Plane statuses:`); everyone who works the
+board a member of the project; a personal access token each. `plane check` checks all of it,
+read-only, before anything changes. Then **each person, once per machine**: membership of the
+project, `git pull`, their own token, `plane login` in their own terminal, `plane check`, and
+`add-member me --role ROLE` (board README, "A board in Plane"). `/slate:init` in a clone whose
+SLATE.md says `Board source: plane` walks a teammate through it, and the session line points there
+when they aren't signed in. A missing or revoked token is the `plane-login-missing` doctor problem:
+ask the user to run `plane login` again in their own terminal.
+
+Signing in: each person makes their own Plane personal access token (in Plane: avatar → Settings →
+Personal access tokens; older Plane: the workspace's Settings → API tokens) and runs `plane login`
+**in their own terminal** (`plane login --site https://plane.example.com` for a self-hosted Plane).
+The token is kept in `~/.slate/credentials.json` (private to the user; `SLATE_HOME` moves it), one
+per Plane site. `SLATE_PLANE_TOKEN` overrides it (for CI); it is sent only to Plane Cloud, this
+machine (localhost), or the site `SLATE_PLANE_SITE` names, because SLATE.md comes with the repo.
+Redirects to another host are refused. Agents never read it, search for it or ask for the token:
+the guard hook blocks both.
+
+SLATE.md lines (written by `connect`): `Board source: plane`, `Plane site: https://…` (only for a
+self-hosted Plane; left out = Plane Cloud, and `app.plane.so` is read as Plane Cloud), `Plane
+workspace: SLUG` (as in `app.plane.so/<slug>/`), `Plane project: KEY` (the identifier, ACME in
+ACME-12); optional `Plane statuses: review=In Review, …` (use an existing Plane state for a column)
+and `Plane priorities: P0=urgent, …`. Plane's paid custom properties, webhooks and its v2 API
+aren't used; `Board source: both` stays local + Jira. To move a board from Jira to Plane, go through
+local: `jira disconnect`, then `plane connect`.
+
+#### `plane`
+Sub-commands (`--site URL` is a self-hosted Plane's address; default: SLATE.md's `Plane site:`;
+before a board is in Plane, the one Plane you signed in to with `plane login --site` (or
+`SLATE_PLANE_SITE`); else Plane Cloud. So after one `plane login --site …`, `check`, `connect` and
+`whoami` need no `--site`. `--project` takes the project's identifier (ACME) or its name
+(`--project "Acme app"`); SLATE.md always gets the identifier. Work items already in the project
+come in as drafts in Plane's own order, ACME-1 first):
+- `plane login [--site URL] [--token-stdin]` — sign in with a personal access token (the person
+  types it; it isn't shown). Without a terminal it refuses and says to run it in a separate
+  terminal window, not the agent's `!` prompt.
+- `plane logout [--site URL]`, `plane whoami [--site URL]` — forget the token / show who you are.
+- `plane check [--site URL --workspace SLUG --project KEY]` — read-only, never waits for the board
+  lock: is everything Slate needs in place in Plane, for the person running it? One line per check
+  (`ok`, `todo` with `fix:` / `ask the user:` lines, `note`): signed in, the project, you a member
+  of it, every column a state, whether work items there already hold Slate data or would come in as
+  drafts, whether this clone uses the Plane board, and whether you're on the team list. Exit 0
+  ready (it prints the `plane connect … --dry-run` line to run next), 1 something to sort out.
+- `plane connect --workspace SLUG --project KEY [--site URL] --migrate yes|no [--dry-run]` — move
+  this board's tickets into the Plane project: creates the missing states, one module per phase,
+  one work item per ticket (`--migrate yes`; `no` starts the Plane board empty, git keeps the
+  tickets), turns work items already in the project into drafts, writes SLATE.md's Plane lines and
+  leaves `kanban/tickets.json` with the board's shape only. Always `--dry-run` first and show the
+  user the preview. Refuses on a board in Jira (`jira disconnect` first) and on a project that
+  already holds another Slate board's tickets. Stopped half-way → fix what it names and run the
+  same command again: it carries on. Then commit SLATE.md and `kanban/tickets.json`.
+- `plane disconnect [--dry-run]` — bring the tickets back into `kanban/tickets.json` and set
+  `Board source: local` (the Plane work items stay as they are). `plane connect` and
+  `plane disconnect` restart a board page server running for this board on its port.
+- `plane statuses [--create] [--dry-run]` — compare Slate's columns with the project's states;
+  `--create` (a project admin) adds the missing ones in these groups: draft and backlog → backlog,
+  ready → unstarted, in progress, review, user testing and waiting for merge → started, done →
+  completed, cancelled → cancelled. Exit 1 while something is missing. Without `--create` it says
+  what to run, or to map columns in `Plane statuses:`.
+- `plane adopt KEY… | --all [--as ID] [--dry-run]` — bring Plane work items that aren't on the
+  board onto it as drafts, each with a Slate id (the `[ID]` at the start of its name when free,
+  else the next free one; `--as ID` for one work item). Sub-work-items are refused.
+Use it when: `/slate:init` or `/slate:upgrade` asks where the board lives and the user picks
+Plane (`plane check` after `plane login`, before `connect --dry-run`); a teammate joins a Plane
+board (`/slate:init` runs `plane check` for them); `doctor` reports a `plane-*` problem;
+teammates created work items straight in Plane.
+
 ## Setup and health
 
 #### `init`
@@ -681,6 +812,14 @@ versions, SLATE.md sections).
   Slate tags: ask the user to fix the title or label), `jira-changed` (changes made in Jira that
   skipped a gate: ask the user), and the note `jira-not-on-board` (issues without Slate data:
   `jira adopt --all --dry-run`). `merge-driver-missing` and `board-behind` don't apply there.
+- On a Plane board (Board source: plane), kind `setup`: `plane-login-missing` (the person runs
+  `plane login` in their own terminal), `plane-unreachable`, `plane-statuses-missing` (fix: `plane
+  statuses --create`, a project admin); kind `tickets`: `plane-untagged` (work items marked as
+  Slate's whose Slate data block can't be read: ask the user whether it was edited in Plane),
+  `plane-changed` (changes made in Plane that skipped a gate, or a data block that went back: ask
+  the user), and the note `plane-not-on-board` (work items not on the board: `plane adopt --all
+  --dry-run`). `merge-driver-missing` is checked there too (git still merges the shape in
+  `kanban/tickets.json`); `board-behind` isn't.
 Use it when: after an upgrade (run until healthy), when something feels off, in `/slate:status`
 (`--brief`), and at the start of `/slate:sync`.
 
