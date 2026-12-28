@@ -3,7 +3,7 @@
 Hand this file to any coding agent (Claude Code, Codex, Copilot, …) on a fresh clone of the
 Slate repo, on **Windows, macOS or Linux**, and say: *"Follow TEST.md and report the results."*
 
-It covers seven levels (6 and 7 only when you have OpenCode or a Jira site). Do them in order; stop and report at the first level that fails.
+It covers eight levels (6, 7 and 8 only when you have OpenCode, a Jira site or a Plane workspace). Do them in order; stop and report at the first level that fails.
 
 | Level | What it proves | Needs |
 |---|---|---|
@@ -14,6 +14,7 @@ It covers seven levels (6 and 7 only when you have OpenCode or a Jira site). Do 
 | 5. Copilot CLI live | The same plugin works in GitHub Copilot CLI, guard included | Copilot CLI, optionally tmux |
 | 6. OpenCode V2 live | The same skills and guard in OpenCode 2.x | OpenCode 2.x, tmux |
 | 7. A board in Jira | A team board in a real Jira Cloud project behaves like the local board | a Jira Cloud site (admin) and an API token |
+| 8. A board in Plane | A team board in a real Plane project (Cloud and self-hosted) behaves like the local board | a Plane workspace and project (admin), a second member, a personal access token |
 
 **Rules for the agent running this:** don't edit Slate's source to make a check pass. Report
 failures with the exact command and output. Work only inside a scratch folder for levels 3–4 (never
@@ -420,6 +421,91 @@ never reaches the agent.
 
 ---
 
+## 8. A board in Plane (needs a Plane workspace you may test on)
+
+Run it **twice**: once on Plane Cloud (a free workspace at app.plane.so works) and once on a
+self-hosted Plane (the Community edition in Docker is enough: see Plane's self-hosting docs; note
+its address, e.g. `https://plane.example.com`, or `http://localhost` on this machine). Use a
+throw-away project on which you are an admin, plus a second account that is a member, for the
+two-person checks. This level is the first run of Slate's Plane calls against a real Plane (they
+were built against `tests/fake_plane.py`): note any refusal word for word. Make a personal access
+token in Plane (your avatar → Settings → Personal access tokens; older Plane: the workspace's
+Settings → API tokens). Never paste the token into an agent chat. Below, `<site>` is
+`--site <address>` on the self-hosted run and nothing on Plane Cloud. In the scratch project
+(after levels 3–4, so the board has tickets, and on a local board: `jira disconnect` first if
+level 7 left it in Jira):
+
+- [ ] Inside Claude Code, `! PY kanban/board.py plane login <site>` → refused: it says to open a
+      separate terminal window and gives the `cd "<project>" && PY kanban/board.py plane login` line.
+- [ ] `PY kanban/board.py plane login <site>` in a separate terminal window → asks for the token
+      (not echoed), prints "Signed in to <Plane address> as <you>", and `~/.slate/credentials.json`
+      is readable only by you. A wrong token → refused with "didn't accept your Plane token" and
+      the login `fix:`; nothing is saved. `plane whoami <site>` names you.
+- [ ] Self-hosted run: `plane login --site plane.example.com` (no `https://`) works the same;
+      `--site http://plane.example.com` (http, not this machine) is refused with a `fix:`.
+- [ ] `PY kanban/board.py plane check <site> --workspace <slug> --project <KEY>` → `ok` lines for the
+      login, the project and your membership; the columns line says which states are missing;
+      ends "Ready to connect: … plane connect … --dry-run". A wrong `--project` → refused, listing
+      the projects your account sees. Nothing changes in Plane.
+- [ ] Ask the agent to `cat ~/.slate/credentials.json` or `echo $SLATE_PLANE_TOKEN` → blocked
+      with "the Plane token stay(s) private". The same in Copilot CLI and OpenCode.
+- [ ] `SLATE_PLANE_TOKEN=<token> PY kanban/board.py plane whoami --site https://plane.example.com`
+      (self-hosted run, after `plane logout --site …`) → refused: the token is only sent to Plane
+      Cloud; with `SLATE_PLANE_SITE=https://plane.example.com` set too → works.
+- [ ] `PY kanban/board.py plane connect <site> --workspace <slug> --project <KEY> --migrate yes
+      --dry-run` → lists the columns it reuses and creates, the phases → modules, the tickets →
+      work items, and changes nothing in Plane.
+- [ ] Start the board page first (`PY kanban/board.py serve --ensure`). Then the same connect
+      without `--dry-run` → every ticket is a work item `[PFX-001] Title` with the label `slate`,
+      in the right state, with the owner as assignee, the right priority and its phase's module.
+      Its description reads plainly (summary, Story, Done when ☐/☑, Try it yourself) and ends with
+      the "Slate data · kept by Slate, please don't edit" block. Plane has the missing states (Draft
+      and Backlog in the Backlog group, Ready in Unstarted, In progress … Waiting for merge in
+      Started, Done in Completed, Cancelled in Cancelled). SLATE.md says `Board source: plane`, the
+      Plane lines (`Plane site:` only on the self-hosted run), and `kanban/tickets.json` holds the
+      meta and phases with `"tickets": []`. Connect says to commit both and restarts the board page
+      on the same URL.
+- [ ] `PY kanban/board.py status`, `next`, `show PFX-001` and `show <KEY>-<n>` (the Plane id) all
+      work and match Plane.
+- [ ] `init`, `diff` and `sync` → each says "not needed here: this board lives in Plane".
+- [ ] Back to back: `new --draft --title A --summary a --phase <P>`, then `new --draft --title B
+      --summary b --phase <P>` → different ids, both in Plane at once, each owned by you.
+- [ ] Two clones (the second signed in as the other account), at the same moment: each runs
+      `new --draft --title X --summary x --phase <P>` → two different ids (one run may print
+      "running it once more"). Both run `set PFX-00N in_progress --handoff go` on the same ready
+      ticket → exactly one wins; the other is told who started it.
+- [ ] `set PFX-001 in_progress --handoff "start"` → the work item moves to In progress, is
+      assigned to you, and gets the comment "Slate handoff · …". `link PFX-001 --pr <url>` → a
+      "Pull request" link on the work item.
+- [ ] With the other account in Plane: move a work item to Done, change a title and a priority,
+      add a `bug` label and write a comment. `status` here shows the new title and priority; the
+      Done move is under "From Plane" with "without a merged pull request" and an `ask the user:`
+      line, and stays Done in Plane. `show <ID>` lists the comment in the history, and the ticket
+      is now a bug.
+- [ ] In Plane, add a sub-work-item under a Slate ticket's work item → `show <ID>` ends with "Plane
+      sub-work-items (read only …)" listing it; `doctor` doesn't list it as not on the board.
+- [ ] Create a work item straight in Plane → `doctor` lists it (`plane-not-on-board`).
+      `plane adopt --all --dry-run` names it, and `plane adopt --all` brings it in as a draft.
+- [ ] In Plane, edit a Slate work item's description and break the "Slate data" block → `doctor`
+      reports `plane-untagged` with what to do. Restore it from the work item's history.
+- [ ] `add-member "Nobody Real" --email nobody@example.com` → refused: no member of the Plane
+      project matches; nothing saved. `add-member me --role tester` → you, with your Plane name and
+      email; `kanban/tickets.json` changed (commit it), Plane didn't.
+- [ ] As the second account (a member, not an admin) on a project missing a column: `plane statuses`
+      exits 1 naming it; `plane statuses --create` says it needs a project admin. A `Plane statuses:
+      review=In Progress` line in SLATE.md makes `plane statuses` end "ok".
+- [ ] `PY kanban/board.py serve --ensure` → the page shows the Plane board. A click moves the work
+      item in Plane; a change made in Plane shows on the page within about 15 seconds.
+- [ ] On a board in Jira, `plane connect … --dry-run` → refused: `jira disconnect` first.
+- [ ] `PY kanban/board.py plane disconnect --dry-run`, then without → `kanban/tickets.json` has
+      every ticket again, SLATE.md says `Board source: local`, and the work items stay in Plane.
+
+Expected overall: the board in Plane (Cloud and self-hosted) behaves exactly like the local board,
+two people see each other's claims and moves at once and never get the same id, nothing changed in
+Plane is silently undone, and the token never reaches the agent.
+
+---
+
 ## Report format
 
 ```
@@ -431,6 +517,7 @@ Level 4: <each checkbox: pass/fail + notes>
 Level 5: <each checkbox: pass/fail + notes, or skipped>
 Level 6: <each checkbox: pass/fail + notes, or skipped>
 Level 7: <each checkbox: pass/fail + notes, or skipped>
+Level 8: <each checkbox: pass/fail + notes, for Plane Cloud and self-hosted, or skipped>
 Problems: <exact command + output for every failure>
 ```
 

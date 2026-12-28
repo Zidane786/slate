@@ -35,6 +35,10 @@ Check, in this order, and take the first branch that matches:
    `SLATE.md` says `Board source: jira`; there is no `kanban/tickets.json`, and that is right):
    never run `board.py init` or `jira connect` here. Do **Join a Jira board** (below), then
    continue with the version check of branch 3 (refresh mode) only if the user wants a refresh.
+   **A board in Plane** (`SLATE.md` says `Board source: plane`; `kanban/tickets.json` holds only
+   the board's shape, no tickets, and that is right): never run `board.py init` or `plane connect`
+   here. Do **Join a Plane board** (below), then continue with branch 3's version check only if the
+   user wants a refresh.
 3. **Already set up** (`kanban/board.py` and `kanban/tickets.json` with `meta.slate_version`).
    If `SLATE.md` says `Board source: both`, first tell the user: "This board is kept in the repo and
    in Jira (<KEY>), and the main board is <Board primary>. You can work on the Slate board as it is;
@@ -83,6 +87,37 @@ one at a time, waiting for each:
    status`, and finish with: "You're set up. `/slate:work` offers your tickets and unowned ones;
    `/slate:status` shows what teammates did in Jira. When your token expires, run
    `python3 kanban/board.py jira login` again, in a separate terminal window." Stop.
+
+### Join a Plane board (a teammate's first run)
+
+The tickets already live in Plane (`Plane workspace:` and `Plane project:` in SLATE.md, plus
+`Plane site:` for a self-hosted Plane; no `Plane site:` line = Plane Cloud). Say "This project's
+board lives in Plane (<KEY> in <workspace>, on <site or Plane Cloud>). Let's get you set up: about
+five minutes." Then, one at a time, waiting for each:
+
+1. `python3 kanban/board.py version --against "<ROOT>"`: `ahead` → offer the plugin update first
+   (as in branch 3).
+2. `python3 kanban/board.py plane whoami`. Signed in → skip to 4.
+3. **Token and sign-in — the user does this, never you.** Say: "Make a personal access token in
+   Plane (your avatar → Settings → Personal access tokens; on an older Plane, the workspace's
+   Settings → API tokens) and copy it. Then open a separate terminal window (Terminal, iTerm, a VS
+   Code terminal or a new tmux pane; the agent's `!` prompt can't type answers), go to this project
+   (`cd <project folder>`) and run `python3 kanban/board.py plane login` (it reads SLATE.md's
+   Plane address). It asks for the token without showing it. Don't paste the token here." Never ask
+   for the token and never read `~/.slate/credentials.json`. Not a member of <KEY> yet → they ask a
+   project admin to add them (Project settings, Members); stop until then.
+4. `python3 kanban/board.py plane check`. Explain each `todo` line in plain words and ask each
+   `ask the user:` question. Membership is fixed by a project admin in Plane; stop and say what to
+   ask for.
+5. **Team list:** if `plane check` notes they aren't on it: they are signed in, so Slate knows
+   their Plane name and email; don't ask for either. Ask only "What's your role on the team? (or
+   skip)". On an answer run `python3 kanban/board.py add-member me --role "<role>"`, and say the
+   change is in `kanban/tickets.json` (the board's shape), to commit and push like code. Skip → go on.
+6. Step 4b (the merge driver and the board server: `kanban/tickets.json` still goes through git),
+   then `python3 kanban/board.py status`, and finish with: "You're set up. `/slate:work` offers
+   your tickets and unowned ones; `/slate:status` shows what teammates did in Plane. If your token
+   is ever deleted, make a new one and run `python3 kanban/board.py plane login` again, in a
+   separate terminal window." Stop.
 
 ## Step 1: look through the repo (read-only)
 
@@ -147,18 +182,21 @@ recommendation) as option (a). Skip any question whose answer you already know. 
    write lock), each agent's ticket is **claimed** by its branch so others skip it, and
    `/slate:sync` brings boards together.
 
-   **Where the board lives** (ask always; recommend (a) for one person, (b) for a team working
-   at once): "Where should the board live? (a) the Slate board — `kanban/tickets.json` in git
-   (b) Jira — one shared board in a Jira project; everyone sees claims and moves at once, and
-   the board page and every Slate command keep working (c) both — the Slate board plus Jira,
-   kept in step both ways". (c): say the two-way sync comes in a later Slate version; until then
+   **Where the board lives** (ask always; recommend (a) for one person, (b) or (c) for a team
+   working at once, whichever the team already uses): "Where should the board live? (a) the Slate
+   board — `kanban/tickets.json` in git (b) Jira — one shared board in a Jira project; everyone
+   sees claims and moves at once, and the board page and every Slate command keep working
+   (c) Plane — the same, in a Plane project, on Plane Cloud or your own Plane (the team list,
+   columns and phases stay in the repo) (d) both — the Slate board plus Jira, kept in step both
+   ways". (c): step 4d asks Cloud or own address, the workspace and the project. (d): say the
+   two-way sync comes in a later Slate version; until then
    the board works like (a), and SLATE.md records the choice. Then ask "Which board is the main one? (a) Jira — commands read and write Jira first and look in
    the Slate board only for what Jira lacks; good when most people work in Jira (b) the Slate board
    — `kanban/tickets.json` first, Jira follows". Either way `kanban/tickets.json` stays committed in
    git, and people offline or without Jira access keep working on it; their changes reach Jira
    once the sync exists. Recommend
-   (a) when most of the team lives in Jira. (b) or (c): ask for the Jira site
-   (`https://<team>.atlassian.net`) and project key, then step 4c (for (c) only its items 0 and 1:
+   (a) when most of the team lives in Jira. (b) or (d): ask for the Jira site
+   (`https://<team>.atlassian.net`) and project key, then step 4c (for (d) only its items 0 and 1:
    the checklist, sign-in and `jira check`; never `jira connect`, which would make Jira the only
    board).
 
@@ -167,11 +205,13 @@ recommendation) as option (a). Skip any question whose answer you already know. 
    game developer — priya@example.com, Sam — designer). Planning uses the roles to suggest who
    owns each ticket. (a) add them now (b) later". Offer the person running init first: "Add you
    as <git user.name> (<git user.email>)? What's your role?" → `python3 kanban/board.py add-member
-   me --role "<role>"` (git's name and email; on a Jira board their Jira name and login email).
+   me --role "<role>"` (git's name and email; on a Jira board their Jira name and login email; on
+   a Plane board their Plane name and email).
    Each other person: `python3 kanban/board.py add-member "<name>" --role "<role>" [--email
    <email>]`. On a Jira board (after step 4c) the email, or the name without one, must find exactly
    one Jira user who can be assigned issues in the project; a refusal names who matched: ask the
-   user for that person's Jira login email and run it again.
+   user for that person's Jira login email and run it again. On a Plane board (after step 4d) it
+   must find exactly one member of the Plane project.
 9. **Repository address** (only with a remote): "Link commits on the board to `<repo_url>`?
    (a) yes (b) another address (c) no".
 10. **Someday ideas:** "Add an unscheduled `BACKLOG` phase for ideas that aren't planned yet?
@@ -428,6 +468,86 @@ Do this after step 5 has written SLATE.md (with `Board source: local` for now; `
    `slate` / `slate-<ID>` labels are how Slate recognises its issues. Removing them is reported,
    and the next change to the ticket puts them back.
 
+## Step 4d: move the board into Plane (only when the user chose Plane in step 3)
+
+Do this after step 5 has written SLATE.md (with `Board source: local` for now; `connect` changes it).
+
+0. **Get Plane ready first — the user does this in Plane, once per team.** Show this checklist
+   and ask "Is all of this in place? (a) yes (b) not yet — I'll do it and come back". Stop on
+   (b): the board stays local until then, and nothing is lost.
+
+   ```
+   In Plane, before Slate connects
+   [ ] 1. A Plane workspace: Plane Cloud (app.plane.so) or your own Plane at its own address
+          (e.g. https://plane.example.com). Its slug is the name in its web address
+          (app.plane.so/<slug>/).
+   [ ] 2. A project in it. Its identifier is the prefix of its work item ids (ACME in ACME-12).
+   [ ] 3. The person connecting is an admin of that project, so Slate can add a state for each
+          column (or map columns onto existing states, step 4 below).
+   [ ] 4. Everyone who will use the board is a member of the project (Project settings, Members).
+   [ ] 5. Each person makes their own personal access token: avatar → Settings → Personal
+          access tokens (older Plane: the workspace's Settings → API tokens)
+          (the token stays on their machine; never paste it into the chat)
+   ```
+
+   Ask, one at a time: "Is it Plane Cloud, or your own Plane? (a) Plane Cloud (b) our own Plane —
+   what is its address, the one it opens at in the browser?", "What is the workspace's slug (the
+   name after the address, as in app.plane.so/<slug>/)?" and "What is the project's identifier
+   (ACME in ACME-12)?" (the project's name works too). Below, `<site flag>` is `--site
+   <address>` for their own Plane and nothing for Plane Cloud. Once they have signed in to one
+   Plane with `plane login --site`, later `plane` commands use it by default, so the flag can be
+   left out after the login.
+
+1. **Sign in — the user does this, never you.** Ask: "Please sign in to Plane from a separate
+   terminal window (Terminal, iTerm, a VS Code terminal or a new tmux pane; the agent's `!` prompt
+   can't type answers): `cd <project folder>`, then `python3 kanban/board.py plane login <site
+   flag>`. It asks for your personal access token without showing it. Don't paste the token here."
+   Never ask for the token, never read `~/.slate/credentials.json` (the guard hook blocks it). Then
+   `python3 kanban/board.py plane whoami <site flag>` to confirm.
+   **Check Plane is ready:** `python3 kanban/board.py plane check <site flag> --workspace <slug>
+   --project <KEY>` (read-only). Go through each `todo` line with the user: not a member of the
+   project, or columns missing that only a project admin may add (offer the `Plane statuses:`
+   mapping instead). Continue only when it ends with "Ready to connect", or the user says to go
+   on knowing what's missing.
+2. **Move existing tickets?** Only if the board already has tickets: "Move the <N> tickets on
+   the Slate board into Plane? (a) yes — every ticket, its history and ticks move (b) no — start
+   the Plane board empty (the tickets stay in git history)".
+3. **Preview:** `python3 kanban/board.py plane connect <site flag> --workspace <slug> --project
+   <KEY> --migrate yes|no --dry-run`. Show the user what it will create (states, modules for
+   phases, work items) and that work items already in the project come in as drafts. Ask
+   "Connect now?".
+4. On a yes: the same command without `--dry-run`. Refusals:
+   - "already holds another Slate board's tickets" → ask whether <KEY> is the right project.
+   - a project admin needed (to add states) → show what it prints, or offer to map columns onto
+     existing states with a `Plane statuses:` line in SLATE.md (e.g. `Plane statuses: review=In
+     Review`), then run `connect` again.
+   - stopped half-way → fix what it names and run the same command again: it carries on.
+5. `python3 kanban/board.py doctor` and `status`; regenerate `## Workflow` (step 5). SLATE.md
+   (now `Board source: plane` and the Plane lines) and `kanban/tickets.json` (now only the
+   board's shape: team list, columns, rules, phases) must be committed and pushed, so teammates'
+   clones use the Plane board. Then show **what each teammate does, once per machine**:
+
+   ```
+   Each person, once
+   [ ] Is a member of <KEY> in Plane (a project admin adds them)
+   [ ] git pull (brings SLATE.md with Board source: plane); Slate plugin at this version or newer
+   [ ] Makes a personal access token: avatar → Settings → Personal access tokens
+   [ ] Signs in, in a separate terminal window: python3 kanban/board.py plane login
+       (not at the agent's ! prompt, which can't type answers; never paste the token in a chat)
+   [ ] Checks: python3 kanban/board.py plane check  (everything "ok")
+   [ ] On the team list, so planning can suggest them as an owner by role: /slate:init asks
+       only their role and runs add-member me (then they commit kanban/tickets.json)
+   Easiest: they run /slate:init in their clone; it walks them through all of this.
+   Later: token deleted → plane login again · new machine → sign in again · leaving → plane logout
+   ```
+6. **Team members:** offer `add-member me --role "<role>"` for the person connecting (their Plane
+   name and email), then `add-member "<name>" --role "<role>" --email <their Plane email>` for each
+   other person. The email must find exactly one member of the Plane project; a refusal names who
+   matched, so ask the user which one and run it again. Commit `kanban/tickets.json` afterwards.
+7. **Keep the data:** tell the user that the `[ID]` at the start of a work item's name and the
+   "Slate data" block at the end of its description are how Slate keeps its tickets in Plane.
+   Edit tickets with Slate or the board page, not the description in Plane: Slate rewrites it.
+
 ## Step 5: write SLATE.md
 
 Copy `ROOT/templates/SLATE.md` to `SLATE.md` and replace every `{{…}}` placeholder:
@@ -443,8 +563,8 @@ Copy `ROOT/templates/SLATE.md` to `SLATE.md` and replace every `{{…}}` placeho
 - `{{BOARD_SERVER}}`: `auto` or `off`; `{{BOARD_PORT}}`: the port (default `8088`)
 - `{{AGENT_TOOLS}}`: the answer to step 3 question 15, e.g. `claude-code` or
   `claude-code, copilot-cli, opencode`
-- `{{BOARD_SOURCE}}`: `local` (also when the user chose Jira: `jira connect` in step 4c changes
-  it), or `both`. With `both`, add three lines right after it: `Board primary: jira` or
+- `{{BOARD_SOURCE}}`: `local` (also when the user chose Jira or Plane: `jira connect` in step 4c
+  or `plane connect` in step 4d changes it), or `both`. With `both`, add three lines right after it: `Board primary: jira` or
   `Board primary: local` (the user's answer), `Jira site: <site>` and `Jira project: <KEY>`.
 - `{{WORKFLOW}}`: fill everything else first and save `SLATE.md` (the generator reads its
   `Python:` line), then run `python3 kanban/board.py workflow --markdown` and replace the

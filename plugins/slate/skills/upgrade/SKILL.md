@@ -60,6 +60,12 @@ python3 kanban/board.py check
 ```
 
 `upgrade` copies the three files and runs the new `board.py migrate` (which also runs `check`).
+On a Jira or Plane board (SLATE.md `Board source: jira` or `plane`) the commands are the same; a
+missing login is the user's to fix (`jira login` or `plane login`, in a separate terminal window;
+never ask for the token). On a Plane board `kanban/tickets.json` holds only the board's shape
+(team list, columns, rules, phases): it is committed with the upgrade like the other files.
+A team that wants to move its board into Plane: `/slate:init` step 4d (`plane check`, then
+`plane connect --dry-run`, then `plane connect` on a yes).
 If anything fails, show the output, and restore with `git checkout -- kanban/` only if the
 user agrees. Never hand-edit `tickets.json` to make it pass: use the `fix:` lines `check` prints
 (board.py accepts writes that remove errors and add none: "repair: N errors left"). If a hand

@@ -129,7 +129,7 @@ export default {
       const resources = Array.isArray(event.resources) ? event.resources.map(String) : []
       if (!resources.length) return
 
-      // The Jira login (~/.slate/credentials.json) is never read or searched by the agent.
+      // The Jira and Plane logins (~/.slate/credentials.json) are never read or searched by the agent.
       if (reads.includes(action)) {
         const d = guard({ tool: "read", cwd: project, resources }, py)
         if (d.action === "deny") {

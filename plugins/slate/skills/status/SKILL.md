@@ -71,6 +71,13 @@ directly. `status` and `list` take the same filters (e.g. `status --label bug`).
   suggest `/slate:init`, which walks them through joining). Anything else about Jira:
   `python3 kanban/board.py jira check` names it. `jira-not-on-board` means Jira
   issues with no Slate data; offer `jira adopt --all --dry-run` through `/slate:plan`.
+- **Plane board** (SLATE.md `Board source: plane`): the same, with a "From Plane" block and
+  `plane-*` problems: a missing login means the user runs `python3 kanban/board.py plane login`
+  in a separate terminal window (never signed in on this machine → suggest `/slate:init`).
+  Anything else about Plane: `python3 kanban/board.py plane check` names it. `plane-untagged`
+  means a work item's "Slate data" block was edited in Plane and can't be read: ask the user.
+  `plane-not-on-board` means work items not on the board; offer `plane adopt --all --dry-run`
+  through `/slate:plan`.
 
 ## Report (under 220 words)
 
@@ -79,7 +86,7 @@ directly. `status` and `list` take the same filters (e.g. `status --label bug`).
    and other excluded states; `excluded_by` gives the count per state — name them by label).
    Cancelled tickets are finished, not done, and never "blocked".
 2. **In flight:** each ticket in an in_progress- or review-role state: id, title, state label,
-   **on: <claim>** (branch or agent; on a Jira board the person and branch), owner when it
+   **on: <claim>** (branch or agent; on a Jira or Plane board the person and branch), owner when it
    differs from the claim, last handoff line.
 3. **Waiting for you to test:** each user_testing-role ticket with its user tests as short
    numbered steps + what you should see, and which already passed. Say how to record a result:

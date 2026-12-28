@@ -16,7 +16,8 @@ python3 kanban/board.py serve --ensure        # from the repo root; prints the U
 Then open the URL it prints (http://localhost:8088 unless that port was taken). Slate's
 commands run this for you unless `SLATE.md` says `Board server: off`; `--ensure` reuses a
 server that is already running for this board, so there is never a second one. A server that
-shows the board from where it used to be (started before `jira connect` / `jira disconnect`), or
+shows the board from where it used to be (started before `jira connect` / `jira disconnect` or
+`plane connect` / `plane disconnect`), or
 that still runs an older Slate after an upgrade, is restarted on the same port; connect and
 disconnect do that themselves.
 
@@ -541,17 +542,19 @@ right now. Change both only through board.py:
 | `members [--role ROLE] [--json]` | who is on the team, their roles, open tickets each owns |
 | `members --me [--json]` | read-only: are you on the team list? (prints the `add-member me` line when you aren't) |
 | `add-member NAME --role ROLE [--role …] [--email E]` | add a person |
-| `add-member me --role ROLE` | add yourself: your Jira name and login email (Jira board), or git's user.name and user.email (local board) |
+| `add-member me --role ROLE` | add yourself: your Jira name and login email (Jira board), your Plane name and email (Plane board), or git's user.name and user.email (local board) |
 | `edit-member NAME [--role R] [--add-role R] [--email E] [--rename NEW]` | change a person (owned tickets follow a rename) |
 | `remove-member NAME [--keep-owners]` | remove a person (refused while they own open tickets) |
 | `assign ID[,ID] --to NAME\|me [--not-member]` / `--nobody` | set or clear the owner |
 | `new … --owner NAME\|me` · `next --mine` | owner of a new ticket · only your tickets and unowned ones |
 
-**Who "me" is:** on a Jira board the signed-in Jira user, on a local board git's `user.name` and
+**Who "me" is:** on a Jira board the signed-in Jira user, on a Plane board the signed-in Plane
+user, on a local board git's `user.name` and
 `user.email`, matched to a team member by email first, then name (so "Pri" with your email is
 you). On a Jira board `add-member` and `edit-member --email` check that the email (or the name,
 without one) finds exactly one Jira user who can be assigned issues in the project; otherwise
-they refuse, saying who matched, and nothing is saved. A local board makes no Jira call.
+they refuse, saying who matched, and nothing is saved. On a Plane board the email (or name) must
+find exactly one member of the Plane project. A local board makes no Jira or Plane call.
 
 ## A board in Jira
 
@@ -707,6 +710,138 @@ Later, only when needed:
   still own tickets). Their Jira access is removed in Jira.
 - **Scripts and CI:** set `SLATE_JIRA_EMAIL` and `SLATE_JIRA_TOKEN` (a token of a bot account). Add
   `SLATE_JIRA_SITE` when the site isn't `*.atlassian.net`.
+
+## A board in Plane
+
+With `Board source: plane` in SLATE.md the tickets live in a Plane project (plane.so, the
+open-source Jira alternative), on Plane Cloud or on your own Plane, so a whole team shares one
+board at once. Every command, the board page and every rule work the same.
+
+What goes where:
+
+- **In Plane:** one work item per ticket, named `[ACME-014] Title`, with the label `slate`. Its
+  state is the column, its assignee the owner (and who is building it), its priority urgent, high,
+  medium or low for P0–P3. Each phase is a module. Areas and labels are Plane labels (`area-ui`,
+  `bug`, …). Commits and the PR are links. Handoff notes are comments, and comments people write
+  in Plane come back into the ticket's history.
+- **The description** is the ticket in plain words (summary, story, picture, done when, try it
+  yourself), then a **"Slate data" block** at the end that holds the whole ticket for Slate. It is
+  visible and says "kept by Slate, please don't edit". Slate rewrites the description on every
+  change, so edit the ticket with board.py or the board page, not in Plane's description.
+- **In the repo:** `kanban/tickets.json` keeps the board's shape: the team list, columns, rules,
+  priorities and phases, with no tickets. Change it with board.py as usual (`add-member`,
+  `add-phase`, `add-status`, …), then commit it: team and column changes go through git and PRs
+  like code.
+
+Ids stay Slate ids, and a Plane work item id (`ACME-12`) works wherever an id does.
+
+```
+python3 kanban/board.py plane login                                   # each person, own terminal (Plane Cloud)
+python3 kanban/board.py plane login --site https://plane.example.com  # each person, own terminal (your own Plane)
+# after that one login, Slate uses that Plane by default: no --site needed below
+python3 kanban/board.py plane check --workspace acme --project ACME   # read-only: is everything in place?
+python3 kanban/board.py plane connect --workspace acme --project ACME --migrate yes --dry-run
+python3 kanban/board.py plane connect --workspace acme --project ACME --migrate yes
+python3 kanban/board.py plane statuses [--create] [--dry-run]  # Slate's columns vs Plane's states
+python3 kanban/board.py plane adopt --all --dry-run     # work items not on the board -> drafts
+python3 kanban/board.py plane disconnect --dry-run      # tickets back to kanban/tickets.json
+```
+
+Add `--site https://plane.example.com` to `check` and `connect` for a self-hosted Plane.
+
+**Changes made in Plane** show up on the board: a new title, state, assignee or priority set in
+Plane wins, and a `bug` label added there makes the ticket a bug. A move that skipped a Slate gate
+(done without a merged PR) is reported in `status` and `doctor` ("From Plane") and never undone;
+a move that breaks a rule is put back and reported. Labels people add in Plane are kept. Plane
+doesn't send comments with its list of work items, so Slate reads a ticket's comments when it is
+shown, written or changed in Plane.
+
+**Sub-work-items are read only.** Sub-work-items people add under a ticket's work item show at the
+end of `show <ID>`. Slate never creates, edits or moves them, and never makes them tickets.
+
+**Two people at once.** The next ticket id is the highest in Plane + 1, and Plane refuses a second
+work item with the same id, so two people creating a ticket at the same moment never get the same
+id (one run is told and goes again). Before a write Slate checks that nobody changed the same work
+items in Plane in between; if someone did, the command runs once more by itself. Two people
+starting the same ticket at once: one wins and the other is told who has it. If someone saves a
+work item's description in Plane over Slate's write, Slate notices (each Slate data block carries
+a revision) and says which ticket to check.
+
+**Limits.** Plane allows 60 requests a minute per token. When Plane asks Slate to slow down, Slate
+waits and carries on. The board page reads Plane at most every 15 seconds, so a teammate's change
+shows within about 15 seconds.
+
+`init`, `diff` and `sync` aren't needed on a Plane board and say so. The merge driver and
+`unlock` still work, for `kanban/tickets.json` (the board's shape).
+
+Not in this version: keeping a repo board and Plane in step both ways (`Board source: both` is
+local + Jira only), Plane's paid custom properties, webhooks, and moving a board straight from Jira
+to Plane (run `jira disconnect`, then `plane connect`).
+
+### Setting up Plane the first time
+
+Do this in Plane, once per team, before `plane connect`:
+
+1. **A Plane workspace:** Plane Cloud (app.plane.so; the free plan works) or your own Plane at
+   its own address, e.g. `https://plane.example.com`. Note the workspace's slug, the name in its
+   web address (`app.plane.so/<slug>/`).
+2. **A project** in it. Note its identifier, the prefix of its work item ids (ACME in ACME-12).
+3. **The person who connects** is an admin of the project, so `connect` can add a state for each
+   Slate column. Or map each column onto an existing state in SLATE.md
+   (`Plane statuses: review=In Review, user_testing=QA`) and no admin is needed.
+4. **Everyone on the board** is a member of the project (Project settings, Members), so they can
+   own and claim tickets.
+5. **Each person** makes their own personal access token: in Plane, your avatar → Settings →
+   Personal access tokens (older Plane versions: the workspace's Settings → API tokens). Then they
+   run `plane login` in their own terminal.
+6. **Check it:** `python3 kanban/board.py plane check --workspace <slug> --project <KEY>` (add
+   `--site https://…` for your own Plane). It changes nothing and says, line by line, what is in
+   place and what to ask for, then prints the `plane connect … --dry-run` line to run next.
+
+After `plane connect`:
+
+- **Commit SLATE.md and `kanban/tickets.json`** (now only the board's shape) so teammates use the
+  Plane board too.
+- A board page that was open keeps its address: connect (and disconnect) restart its server, so
+  reload the page.
+- `add-member me --role ROLE` for yourself, and `add-member NAME --role ROLE --email
+  THEIR-PLANE-EMAIL` for each other person. The email must find exactly one member of the Plane
+  project. No Plane admin is needed: the team list is in the repo.
+- Leave the `[ID]` at the start of names and the "Slate data" block alone. If a block is edited
+  and can't be read, `doctor` says so (`plane-untagged`); bring it back from the work item's
+  history in Plane.
+
+### Each person, once (after the board is in Plane)
+
+1. **Get access in Plane:** a project admin adds them to the project (Project settings, Members).
+2. **Get the setup from git:** `git pull`. It carries SLATE.md (`Board source: plane`,
+   `Plane workspace:`, `Plane project:`, and `Plane site:` for your own Plane) and the board's shape.
+3. **Make a personal access token** (avatar → Settings → Personal access tokens).
+4. **Sign in, in their own terminal:** `python3 kanban/board.py plane login` (or
+   `plane login --site https://plane.example.com`). It asks for the token without showing it and
+   keeps it in `~/.slate/credentials.json`, private to them. Use a separate terminal window
+   (Terminal, iTerm, a VS Code terminal or a new tmux pane): the `!` prompt in Claude Code, Copilot
+   CLI or OpenCode can't type answers. Never paste the token into an agent chat.
+   `python3 kanban/board.py plane whoami` checks it. A company Plane with its own certificate:
+   ask IT for the root certificate as a `.pem` file and set `SSL_CERT_FILE=<path>`. Slate never
+   switches certificate checks off.
+5. **Check:** `python3 kanban/board.py plane check`. It says whether they can see the project, are a
+   member of it, and are on the team list.
+6. **Be on the team list:** `python3 kanban/board.py add-member me --role "<role>"` adds them with
+   their Plane name and email, then they commit `kanban/tickets.json`.
+
+`/slate:init` in their clone does steps 3–6 with them: it sees `Board source: plane`, skips the
+setup questions and walks them through the token, `plane login`, `plane check` and the team list.
+
+Later, only when needed:
+
+- **Token deleted or revoked:** commands say `plane login` again. Make a new token and run it.
+- **New machine:** steps 3–5 again; the login is per machine.
+- **Leaving the team:** `plane logout` on their machines, and `remove-member`. Their Plane access
+  is removed in Plane.
+- **Scripts and CI:** set `SLATE_PLANE_TOKEN` (a bot account's token). It is sent only to Plane
+  Cloud or this machine; for your own Plane, also set `SLATE_PLANE_SITE=https://plane.example.com`.
+  Agents are blocked from reading the token and the credentials file.
 
 ## Doctor
 
@@ -869,7 +1004,8 @@ ticket). Schema 2 boards keep loading and working; only cancelling asks for `mig
 
 Slate 0.6.0 adds two optional fields without a schema change: `meta.members` (written by
 `add-member`, `edit-member`, `remove-member`) and `tickets[].owner` (written by `assign` and
-`new --owner`; `edit` refuses it). History entries from Jira comments carry `"via": "jira"`.
+`new --owner`; `edit` refuses it). History entries from Jira comments carry `"via": "jira"`, and
+from Plane comments (Slate 0.7.0) `"via": "plane"`.
 
 Rules `board.py check` enforces:
 

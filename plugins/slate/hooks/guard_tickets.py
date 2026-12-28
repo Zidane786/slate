@@ -264,12 +264,15 @@ def is_unlock_file(path: str, cwd: str | None) -> bool:
     return PROTECTED_RE.search(_parts(path, cwd)[-1]) is not None  # also their .tmp / .claim-* siblings
 
 
-# The Jira login board.py keeps (Board source: jira): ~/.slate/credentials.json (or $SLATE_HOME's) and the
-# SLATE_JIRA_TOKEN variable. Agents never read or change them: the person types the token in their own terminal.
-SECRET_RE = re.compile(r"\.slate[\\/]+credentials\.json|\bSLATE_JIRA_TOKEN\b|\bSLATE_HOME\b", re.IGNORECASE)
-SECRET_MESSAGE = ("Slate: the Jira login stays private. Agents may not read or change ~/.slate/credentials.json or "
-                  "SLATE_JIRA_TOKEN; board.py signs in by itself. If the login is missing or expired, ask the user "
-                  "to run `python3 kanban/board.py jira login` in their own terminal.")
+# The Jira and Plane logins board.py keeps (Board source: jira / plane): ~/.slate/credentials.json (or
+# $SLATE_HOME's) and the SLATE_JIRA_TOKEN / SLATE_PLANE_TOKEN variables. Agents never read or change them: the
+# person types the token in their own terminal.
+SECRET_RE = re.compile(r"\.slate[\\/]+credentials\.json|\bSLATE_JIRA_TOKEN\b|\bSLATE_PLANE_TOKEN\b|\bSLATE_HOME\b",
+                       re.IGNORECASE)
+SECRET_MESSAGE = ("Slate: the Jira login and the Plane token stay private. Agents may not read or change "
+                  "~/.slate/credentials.json, SLATE_JIRA_TOKEN or SLATE_PLANE_TOKEN; board.py signs in by itself. If "
+                  "the login is missing or expired, ask the user to run `python3 kanban/board.py jira login` (or "
+                  "`plane login`) in their own terminal.")
 
 
 # Tools that only read: the guard checks them for the Jira login, never for tickets.json.

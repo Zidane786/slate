@@ -38,7 +38,7 @@ plugins/slate/                        the installed Claude Code / Copilot plugin
     index.js                          V2 hooks → guard_tickets.py --opencode (Node built-ins only)
     package.json                      marks the assembled folder as ESM; no dependencies
     commands/slate-*.md               command stubs for OpenCode's /slate-* commands
-tests/                                pytest suite (+ fixtures/board-demo for the UI; fake_jira.py, a fake Jira server)
+tests/                                pytest suite (+ fixtures/board-demo for the UI; fake_jira.py and fake_plane.py, fake Jira and Plane servers)
 .github/workflows/test.yml            CI: Windows/macOS/Linux × Python 3.9/3.13
 .github/workflows/release.yml         publishes vX.Y.Z releases from the CHANGELOG on merge
 scripts/release_notes.py              prints a version's release notes from the CHANGELOG
@@ -65,13 +65,17 @@ SLATE.md                              project context for that board (read by ev
 - **`board.py` is the only thing that changes `tickets.json`.** Every write validates the whole
   board, takes the write lock, writes atomically. The guard hook blocks direct edits; don't
   weaken it.
-- **A board can live in Jira** (SLATE.md `Board source: jira`, since 0.6). It goes through the
-  same seam (`read_board` / `load_for_write` / `write_board` → `JiraStore`), so every command
-  keeps its rules and messages; add new behaviour above the seam, never per storage. Jira is
-  reached with urllib only. Every Jira answer (errors, HTML, non-JSON, rate limits, pagination)
-  is handled and tested against `tests/fake_jira.py`. A local board must make no Jira calls.
-  The Jira login (`~/.slate/credentials.json`, `SLATE_JIRA_TOKEN`) is typed by the person and
-  blocked from agents by the guard; never print it, log it or put it in a test fixture.
+- **A board can live in Jira or Plane** (SLATE.md `Board source: jira`, since 0.6; `Board
+  source: plane`, Plane Cloud or self-hosted, since 0.7). Both go through the same seam
+  (`read_board` / `load_for_write` / `write_board` → `JiraStore` or `PlaneStore`), so every
+  command keeps its rules and messages; add new behaviour above the seam, never per storage.
+  On a Plane board only the tickets are in Plane: the board's shape (meta, phases) stays in
+  `kanban/tickets.json` with no tickets. Jira and Plane are reached with urllib only. Every
+  answer (errors, HTML, non-JSON, rate limits, pagination) is handled and tested against
+  `tests/fake_jira.py` and `tests/fake_plane.py`. A local board must make no Jira or Plane calls.
+  The logins (`~/.slate/credentials.json`, `SLATE_JIRA_TOKEN`, `SLATE_PLANE_TOKEN`) are typed by
+  the person and blocked from agents by the guard; never print them, log them or put them in a
+  test fixture.
 - **Every error/refusal is actionable:** `error: <ID> <field>: …` then `fix: <exact command>` or
   `ask the user: …`. A test asserts this for every refusal path.
 - **Backwards compatible.** Existing boards must keep loading. Schema changes are additive and go

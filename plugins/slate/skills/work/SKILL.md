@@ -93,7 +93,7 @@ title) when you talk to the user.
       `python3 kanban/board.py next` (it lists tickets to resume before new work, and
       merge_ready ones under "Waiting for merge"; those are not work to resume, only a question
       for the user), show the user what it suggests, and ask "Start <ID>?" (or "Resume <ID>?").
-      Wait for a yes. On a shared board (SLATE.md `Board source: jira`, or the board has team
+      Wait for a yes. On a shared board (SLATE.md `Board source: jira` or `plane`, or the board has team
       members) use `next --mine`, so tickets owned by teammates aren't offered. A ticket owned by
       someone else that the user names → say "<ID> is owned by <owner>" and start only on a yes.
 - [ ] **Jira board** (`Board source: jira`): the board is read from and written to Jira, so
@@ -106,6 +106,14 @@ title) when you talk to the user.
       Jira → `python3 kanban/board.py jira check` says what. "From Jira" lines in
       `status` are changes teammates made in Jira: mention any about this ticket, and ask about
       every `ask the user:` line they carry.
+- [ ] **Plane board** (`Board source: plane`): the same as Jira, with Plane's words. A missing
+      login → ask the user to run `python3 kanban/board.py plane login` in a separate terminal
+      window (a new personal access token when the old one was deleted); never signed in on this
+      machine → offer `/slate:init` and stop. Never ask for the token. Something else wrong →
+      `python3 kanban/board.py plane check`. "From Plane" lines in `status`: mention any about this
+      ticket and ask every `ask the user:` line. A command that says someone changed the ticket in
+      Plane meanwhile runs once more by itself; if it still refuses, read the ticket again
+      (`show`) before redoing the change.
 - [ ] **Drafts are never picked.** If the named ticket has the draft role, say: "<ID> is a
       draft — not finished enough to build. Finish it first with `/slate:plan <ID>`?" and stop.
 - [ ] **Finished tickets are never picked.** If the named ticket is in a terminal state (the done

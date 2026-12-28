@@ -12,7 +12,8 @@ Slate is a plugin for Claude Code, GitHub Copilot CLI and OpenCode V2 that gives
    you say so.
 
 Everything is plain files in your repository: no account, no hosted service, no database, no
-Jira. Anyone on the team can open the board in a browser, even without the plugin.
+Jira. Anyone on the team can open the board in a browser, even without the plugin. A team that
+wants one live board can keep its tickets in Jira or Plane instead (see below).
 
 ## Install
 
@@ -275,7 +276,7 @@ agents or stacked PRs the copies drift. Slate keeps it manageable:
 
 When several people work at once, the board can live in a **Jira project** instead of
 `kanban/tickets.json`. `/slate:init` and `/slate:upgrade` ask where the board should live:
-(a) the Slate board in git, (b) Jira, or (c) both, with one of them as the main board
+(a) the Slate board in git, (b) Jira, (c) Plane (below), or (d) both (Slate board and Jira), with one of them as the main board
 (`Board primary: jira | local`; the two-way sync comes in a later version). In
 Jira every ticket is an issue (`[ACME-014] Title`, labels `slate` and `slate-ACME-014`), and
 claims, moves and notes reach everyone at once. The commands, the board page and the rules
@@ -312,6 +313,40 @@ SLATE.md `Jira issue types:` maps other names), and `show ACME-014` lists the su
 added in Jira, read only. Your Jira token
 stays in `~/.slate/credentials.json` on your machine, and the plugin stops agents from reading
 it.
+
+## A team on one board: Plane
+
+The board can also live in a **Plane project** ([plane.so](https://plane.so), the open-source
+Jira alternative), on Plane Cloud or on your own Plane. `/slate:init` offers it next to the Slate
+board and Jira, and asks whether it's Plane Cloud or your own address, the workspace and the
+project. In Plane every ticket is a work item (`[ACME-014] Title`, label `slate`): its state is
+the column, its assignee the owner, and each phase a module. Claims, moves and notes reach everyone
+at once, comments go both ways, and the rules stay the same. Each work item's description shows
+the ticket in plain words, then a "Slate data" block Slate keeps (visible; please don't edit it).
+
+Only the tickets move. The team list, columns, rules and phases stay in the repo's
+`kanban/tickets.json` (with no tickets), so changes to them go through git and pull requests like
+code.
+
+```
+python3 kanban/board.py plane login                                  # once, in your own terminal (Plane Cloud)
+python3 kanban/board.py plane login --site https://plane.example.com # your own Plane
+python3 kanban/board.py plane check --workspace acme --project ACME  # what's missing?
+python3 kanban/board.py plane connect --workspace acme --project ACME --migrate yes --dry-run
+```
+
+**First time in Plane** (once per team): a workspace and a project, a project admin to connect it
+(so Slate can add its columns as Plane states, or map them with `Plane statuses:`), everyone a
+member of the project, and a personal access token each (in Plane: your avatar → Settings →
+Personal access tokens). `plane check` says what's still missing; the board README has the full
+checklist ("Setting up Plane the first time").
+
+**Then each person, once per machine:** become a member of the project, `git pull`, make a token,
+run `python3 kanban/board.py plane login` in your own terminal (never paste the token into a
+chat), then `plane check` and `add-member me --role "<your role>"`. Or just run `/slate:init` in
+your clone: it walks you through it. For CI, set `SLATE_PLANE_TOKEN` (and `SLATE_PLANE_SITE` for
+your own Plane); the plugin stops agents from reading it. A side-by-side table of the Slate board,
+Jira and Plane is in [plugins/slate/README.md](plugins/slate/README.md).
 
 ## Health check
 

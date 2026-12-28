@@ -144,7 +144,7 @@ def test_bad_board_source_is_refused_with_a_question(priya: Clone) -> None:
     (priya.root / "SLATE.md").write_text("Board source: jria\n", encoding="utf-8")
     r = priya.fail("status")
     errors_ok(r)
-    assert "local, jira, both" in r.stderr
+    assert "local, jira, plane, both" in r.stderr
 
 
 def test_both_records_which_board_is_the_main_one(priya: Clone, jira: FakeJira) -> None:
@@ -492,7 +492,7 @@ def test_title_priority_and_comments_changed_in_jira_show_up(connected: Clone, j
     jira.edit_in_jira(key, summary="[ACME-003] Better title", priority={"name": "Highest"})
     jira.comment_in_jira(key, "Customer says it is urgent", jira.sam)
     out = connected.ok("show", "ACME-003").stdout
-    assert "Better title" in out and "priority P0" in out and "Customer says it is urgent" in out
+    assert "Better title" in out and "priority P0" in out and "Sam Lee wrote in Jira: Customer says it is urgent" in out
 
 
 def test_a_wrong_tag_is_reported_not_guessed(connected: Clone, jira: FakeJira) -> None:

@@ -1,4 +1,4 @@
-<!-- slate v0.6.1 · written by /slate:init, safe to edit values -->
+<!-- slate v0.7.0 · written by /slate:init, safe to edit values -->
 # Slate: how we plan and build in {{PROJECT}}
 
 > This is the project's living context for Slate. Every Slate command reads it first, and
@@ -26,7 +26,7 @@ Agent tools: {{AGENT_TOOLS}}
      Agent tools: which AI coding tools the team uses with Slate (claude-code, copilot-cli, opencode). OpenCode's
      files (.opencode/, opencode.jsonc) are set up only when opencode is listed; add a tool here, then run
      /slate:upgrade.
-     Board source: where the board lives. local = kanban/tickets.json in git; jira = a Jira project, shared by the
+     Board source: where the board lives: local, jira, plane or both. local = kanban/tickets.json in git; jira = a Jira project, shared by the
      whole team at once (`kanban/board.py jira connect` writes the `Jira site:` and `Jira project:` lines below);
      both = kept in tickets.json and in Jira (the two-way sync comes in a later version; until then it works like local).
      Board primary (with both): jira or local = the main board. Commands read and write it first and look in the
@@ -36,7 +36,17 @@ Agent tools: {{AGENT_TOOLS}}
      `Jira statuses: review=Code review` (use an existing Jira status for a column), `Jira priorities: P0=Blocker`,
      `Jira issue types: story=Task, bug=Defect, spike=Spike` (the Jira issue type for ordinary tickets, for tickets
      with a label, and `epic=` for phases; bug=Bug is built in).
-     Each person signs in once, in their own terminal: `kanban/board.py jira login`. -->
+     Each person signs in once, in their own terminal: `kanban/board.py jira login`.
+     plane = a Plane project (Plane Cloud or your own Plane), shared by the whole team at once; kanban/tickets.json
+     keeps only the board's shape (team list, columns, rules, phases) and goes through git like code.
+     `kanban/board.py plane connect` writes these lines:
+       Plane site: https://plane.example.com   (only for a self-hosted Plane; left out = Plane Cloud)
+       Plane workspace: acme                   (the workspace's slug, as in app.plane.so/acme/)
+       Plane project: ACME                     (the project's identifier, as in ACME-12)
+     Optional Plane lines: `Plane statuses: review=In Review` (use an existing Plane state for a column),
+     `Plane priorities: P0=urgent` (Plane's priorities: urgent, high, medium, low, none).
+     Each person signs in once, in their own terminal, with their own Plane personal access token:
+     `kanban/board.py plane login` (add `--site https://plane.example.com` for a self-hosted Plane). -->
 
 ## Commands
 lint `{{LINT_CMD}}` · test `{{TEST_CMD}}` · types `{{TYPECHECK_CMD}}`
