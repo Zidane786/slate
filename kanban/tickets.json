@@ -1614,11 +1614,7 @@
       ],
       "priority": "P1",
       "rank": 11,
-      "status": "merge_ready",
-      "claimed_by": {
-        "by": "feat/0.7.0-plane",
-        "since": "2026-12-19 17:18"
-      },
+      "status": "done",
       "depends_on": [],
       "unlocks": [],
       "estimate": "5d",
@@ -1645,6 +1641,11 @@
           "date": "2026-12-28",
           "status": "merge_ready",
           "note": "Built Plane boards (0.7.0); user test passed on the self-hosted Plane; live run of all 51 commands; full suite 1404 passed on 3.13 and 3.9; PR https://github.com/Zidane786/slate/pull/14 (draft); follow-ups: workspace default, old workspace-scoped tokens."
+        },
+        {
+          "date": "2026-12-28",
+          "status": "done",
+          "note": "PR #14 merged by the user on 2026-12-28; v0.7.0 release is publishing."
         }
       ],
       "user_checks": {
@@ -1731,7 +1732,7 @@
       "pr": {
         "url": "https://github.com/Zidane786/slate/pull/14",
         "number": 14,
-        "state": "draft"
+        "state": "merged"
       }
     }
   ]
