@@ -1880,11 +1880,7 @@
       ],
       "priority": "P1",
       "rank": 13,
-      "status": "merge_ready",
-      "claimed_by": {
-        "by": "feat/0.7.2",
-        "since": "2026-12-29 17:47"
-      },
+      "status": "done",
       "depends_on": [],
       "unlocks": [],
       "estimate": "0.5d",
@@ -1906,6 +1902,11 @@
           "date": "2026-12-29",
           "status": "merge_ready",
           "note": "SLATE.md settings now read/written only outside its notes; 0.7.0/0.7.1-connected files keep working and move their lines out (also an upgrade step). Verified: 9 new tests, full suite 1420 on 3.13, plugin validate, review agent (no bugs). PR #18 (0.7.2; includes #17, close #17). Follow-up: reconnecting self-hosted → Cloud leaves the old Plane site line."
+        },
+        {
+          "date": "2026-12-29",
+          "status": "done",
+          "note": "PR #18 merged by the user on 2026-12-29; v0.7.2 published. #17 closed (its change went in with #18)."
         }
       ],
       "item_checks": {
@@ -1949,7 +1950,7 @@
       "pr": {
         "url": "https://github.com/Zidane786/slate/pull/18",
         "number": 18,
-        "state": "draft"
+        "state": "merged"
       }
     }
   ]
