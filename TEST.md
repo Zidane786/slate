@@ -477,6 +477,8 @@ level 7 left it in Jira):
 - [ ] `set PFX-001 in_progress --handoff "start"` → the work item moves to In progress, is
       assigned to you, and gets the comment "Slate handoff · …". `link PFX-001 --pr <url>` → a
       "Pull request" link on the work item.
+- [ ] `claim PFX-002` on a ticket still in Backlog → the work item is assigned to you straight away
+      (refresh it in Plane); `release PFX-002` → the assignee goes back to the owner, or nobody.
 - [ ] With the other account in Plane: move a work item to Done, change a title and a priority,
       add a `bug` label and write a comment. `status` here shows the new title and priority; the
       Done move is under "From Plane" with "without a merged pull request" and an `ask the user:`

@@ -365,6 +365,24 @@ def test_a_claim_is_seen_by_everyone_at_once(connected: Clone, sam: Clone, jira:
     assert "Priya Shah" in r.stderr and "--take-over" in r.stderr
 
 
+def test_a_claim_on_a_backlog_ticket_is_the_jira_assignee(connected: Clone, sam: Clone, jira: FakeJira) -> None:
+    assert "status backlog" in connected.ok("show", "ACME-003").stdout
+    sam.ok("claim", "ACME-003")
+    assert (jira.ticket_issue("ACME-003")["fields"]["assignee"] or {}).get("displayName") == "Sam Lee"
+    assert "ACME-003  on: Sam Lee" in connected.ok("status").stdout
+    sam.ok("release", "ACME-003")
+    assert not jira.ticket_issue("ACME-003")["fields"].get("assignee")
+    assert "on: Sam Lee" not in connected.ok("status").stdout
+
+
+def test_releasing_a_claim_puts_the_owner_back_in_jira(connected: Clone, sam: Clone, jira: FakeJira) -> None:
+    connected.ok("assign", "ACME-003", "--to", "Priya Shah")
+    sam.ok("claim", "ACME-003")
+    assert jira.ticket_issue("ACME-003")["fields"]["assignee"]["displayName"] == "Sam Lee"
+    sam.ok("release", "ACME-003")
+    assert jira.ticket_issue("ACME-003")["fields"]["assignee"]["displayName"] == "Priya Shah"
+
+
 def test_a_claim_race_has_one_winner(connected: Clone, sam: Clone, jira: FakeJira) -> None:
     key = jira.ticket_issue("ACME-003")["key"]
     orig = jira.route
