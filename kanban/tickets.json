@@ -1771,14 +1771,89 @@
       ],
       "priority": "P3",
       "rank": 12,
-      "status": "backlog",
+      "status": "merge_ready",
+      "claimed_by": {
+        "by": "feat/0.7.1",
+        "since": "2026-12-28 21:51"
+      },
       "depends_on": [],
       "unlocks": [],
       "estimate": "0.5d",
       "labels": [
         "bug"
       ],
-      "handoff": []
+      "handoff": [
+        {
+          "date": "2026-12-28",
+          "status": "in_progress",
+          "note": "Started on feat/0.7.1 (stacked on PR #15, which adds this ticket). Plan: tests first for Plane and Jira, then let the assignee follow the claim in every column."
+        },
+        {
+          "date": "2026-12-28",
+          "status": "review",
+          "note": "Built claim_holder(): the Jira/Plane assignee follows a claim in any column but Done/Cancelled; reads and race checks use it too. 6 new tests (Plane, Jira); full suite 3.13: 1409 pass; plugin validate passes."
+        },
+        {
+          "date": "2026-12-28",
+          "status": "user_testing",
+          "note": "Review agent: no bugs; added the owner-comes-back tests it suggested. Ready for you to try on the test repo (clone1 has the 0.7.1 board.py): TRY-003 is claimed in Backlog."
+        },
+        {
+          "date": "2026-12-29",
+          "status": "merge_ready",
+          "note": "Built claim_holder() so a claim is the Jira/Plane assignee in every column but Done/Cancelled; release puts the owner back. Verified: 8 new tests, full suite 1409 on 3.13 and 3.9, plugin validate, review agent (no bugs), user test passed on the self-hosted Plane. PR #16 (0.7.1, stacked on #15: merge #15 first). Follow-ups: default Plane workspace; workspace-scoped tokens."
+        }
+      ],
+      "user_checks": {
+        "0": {
+          "result": "pass",
+          "date": "2026-12-29",
+          "note": "User saw SLATE-10 (TRY-003, Backlog) assigned to them in Plane after claim; release cleared it."
+        }
+      },
+      "item_checks": {
+        "acceptance:0": {
+          "date": "2026-12-28",
+          "evidence": "tests/test_plane.py::test_a_claim_on_a_backlog_ticket_is_the_plane_assignee (+ unassigning in Plane drops the claim)"
+        },
+        "acceptance:1": {
+          "date": "2026-12-28",
+          "evidence": "tests/test_jira.py::test_a_claim_on_a_backlog_ticket_is_the_jira_assignee"
+        },
+        "acceptance:2": {
+          "date": "2026-12-28",
+          "evidence": "test_releasing_a_claim_puts_the_owner_back_in_plane / _in_jira (owner back); Backlog-claim tests (nobody)"
+        },
+        "acceptance:3": {
+          "date": "2026-12-28",
+          "evidence": "tests/test_plane.py::test_moving_back_or_cancelling_clears_the_claim_and_the_plane_assignee; claim_holder ignores done/cancelled/terminal; apply_claim unchanged"
+        },
+        "test:0": {
+          "date": "2026-12-28",
+          "evidence": "tests/test_plane.py::test_a_claim_on_a_backlog_ticket_is_the_plane_assignee"
+        },
+        "test:1": {
+          "date": "2026-12-28",
+          "evidence": "tests/test_jira.py::test_a_claim_on_a_backlog_ticket_is_the_jira_assignee"
+        },
+        "test:2": {
+          "date": "2026-12-28",
+          "evidence": "test_releasing_a_claim_puts_the_owner_back_in_plane / _in_jira, and the release steps of the Backlog-claim tests (nobody)"
+        }
+      },
+      "commits": [
+        {
+          "sha": "af5e1310725b52c6f79fb9f25f4362cda73a1d0b",
+          "date": "2026-12-29",
+          "message": "SLATE-012: a claim is the Jira/Plane assignee in every column, Slate 0.7.1",
+          "branch": "feat/0.7.1"
+        }
+      ],
+      "pr": {
+        "url": "https://github.com/Zidane786/slate/pull/16",
+        "number": 16,
+        "state": "draft"
+      }
     }
   ]
 }
