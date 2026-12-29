@@ -1771,11 +1771,7 @@
       ],
       "priority": "P3",
       "rank": 12,
-      "status": "merge_ready",
-      "claimed_by": {
-        "by": "feat/0.7.1",
-        "since": "2026-12-28 21:51"
-      },
+      "status": "done",
       "depends_on": [],
       "unlocks": [],
       "estimate": "0.5d",
@@ -1802,6 +1798,11 @@
           "date": "2026-12-29",
           "status": "merge_ready",
           "note": "Built claim_holder() so a claim is the Jira/Plane assignee in every column but Done/Cancelled; release puts the owner back. Verified: 8 new tests, full suite 1409 on 3.13 and 3.9, plugin validate, review agent (no bugs), user test passed on the self-hosted Plane. PR #16 (0.7.1, stacked on #15: merge #15 first). Follow-ups: default Plane workspace; workspace-scoped tokens."
+        },
+        {
+          "date": "2026-12-29",
+          "status": "done",
+          "note": "PR #16 merged by the user on 2026-12-29; v0.7.1 published. #15 closed (its changes went in with #16)."
         }
       ],
       "user_checks": {
@@ -1852,7 +1853,7 @@
       "pr": {
         "url": "https://github.com/Zidane786/slate/pull/16",
         "number": 16,
-        "state": "draft"
+        "state": "merged"
       }
     }
   ]
