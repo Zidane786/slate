@@ -7,6 +7,31 @@ nothing). Merging a version bump into `main` publishes a GitHub Release with tha
 section. Each section lists only what changed since the previous version, and a released
 section is never edited afterwards (CI enforces both).
 
+## 0.7.2 — 2026-12-29
+
+### Highlights
+
+- **New Plane boards go to the right Plane.** A project set up with Slate 0.7 looked for
+  `plane.example.com`, the example in SLATE.md's notes, instead of the team's own Plane or Plane
+  Cloud. Slate now reads only real settings, never the examples in the notes.
+
+### Fixed
+
+- SLATE.md's settings (`Board source:`, `Plane …:`, `Jira …:`) are read only from lines outside its
+  `<!-- … -->` notes. The 0.7 template's notes show `Plane site: https://plane.example.com`,
+  `Plane workspace: acme` and `Plane project: ACME` as examples; with no real Plane lines above
+  them, Slate took them as the settings. `plane check` and `plane connect` then went to the example
+  site, and a Plane Cloud board kept doing so after `connect` (Cloud writes no site line).
+- `plane connect` and `jira connect` write their lines below `Board source:`, outside the notes.
+  Before, `plane connect` wrote the real values over the example lines, inside the notes. A
+  SLATE.md connected that way keeps working, and its lines move out of the notes the next time
+  Slate writes SLATE.md.
+
+### Upgrade notes
+
+Run `/slate:upgrade` in each project. A project connected to Plane with 0.7.0 or 0.7.1 can have
+its `Plane …:` lines inside SLATE.md's notes; the upgrade moves them below `Board source:`.
+
 ## 0.7.1 — 2026-12-29
 
 ### Highlights

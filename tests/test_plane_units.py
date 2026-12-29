@@ -165,3 +165,87 @@ def test_commands_printed_as_fixes_name_board_py_once() -> None:
     """CMD already is `python3 kanban/board.py`: a hint must never print the path twice."""
     src = BOARD_SRC.read_text(encoding="utf-8")
     assert "{CMD} kanban/board.py" not in src
+
+
+# ---------------------------------------------------------------- SLATE-013: SLATE.md's notes are not settings
+
+TEMPLATE = BOARD_SRC.parents[2] / "templates" / "SLATE.md"
+
+
+def template_text(source: str = "local") -> str:
+    import re
+    fill = {"BOARD_SOURCE": source, "PYTHON_CMD": "python3", "BOARD_PORT": "8088", "BOARD_SERVER": "auto",
+            "PREFIX": "ACME", "AGENT_TOOLS": "claude-code"}
+    return re.sub(r"\{\{(\w+)\}\}", lambda m: fill.get(m.group(1), m.group(1).lower()),
+                  TEMPLATE.read_text(encoding="utf-8"))
+
+
+def notes_of(text: str) -> list:
+    import re
+    return re.findall(r"<!--.*?-->", text, re.S)
+
+
+def test_the_template_has_example_plane_lines_in_its_notes() -> None:
+    notes = "\n".join(notes_of(template_text()))
+    assert "Plane site: https://plane.example.com" in notes and "Plane workspace: acme" in notes
+
+
+def test_when_slate_md_is_the_template_then_no_plane_setting_is_read(bp: Any) -> None:
+    s = bp.settings_from_text(template_text("plane"))
+    assert s.get("board source") == "plane"
+    assert "plane site" not in s and "plane workspace" not in s and "plane project" not in s
+
+
+def test_connect_writes_the_plane_lines_outside_the_notes(bp: Any) -> None:
+    before = template_text("local")
+    after = bp.settings_text_with(before, {"Board source": "plane", "Plane site": "https://plane.acme.com",
+                                           "Plane workspace": "team", "Plane project": "WEB"})
+    assert notes_of(after) == notes_of(before)
+    s = bp.settings_from_text(after)
+    assert (s["board source"], s["plane site"], s["plane workspace"], s["plane project"]) == \
+        ("plane", "https://plane.acme.com", "team", "WEB")
+    lines = after.split("\n")
+    assert lines.index("Plane site: https://plane.acme.com") == lines.index("Board source: plane") + 1
+
+
+def test_a_plane_cloud_board_from_the_template_has_no_site(bp: Any) -> None:
+    after = bp.settings_text_with(template_text("local"), {"Board source": "plane", "Plane workspace": "team",
+                                                           "Plane project": "WEB"})
+    s = bp.settings_from_text(after)
+    assert "plane site" not in s
+    assert bp.plane_site(s.get("plane site")) == bp.PLANE_CLOUD
+
+
+def old_connect(text: str) -> str:
+    """What connect in Slate 0.7.0 / 0.7.1 wrote: the real value over the example line, inside the notes."""
+    out = []
+    for ln in text.split("\n"):
+        for key, val in (("Plane site", "https://plane.acme.com"), ("Plane workspace", "team"),
+                         ("Plane project", "WEB")):
+            if ln.strip().startswith(key + ":"):
+                ln = f"{key}: {val}"
+        out.append(ln)
+    return "\n".join(out).replace("Board source: local", "Board source: plane", 1)
+
+
+def test_a_slate_md_connected_by_0_7_1_still_works_and_moves_its_lines_out(bp: Any) -> None:
+    old = old_connect(template_text("local"))
+    s = bp.settings_from_text(old)
+    assert (s["plane site"], s["plane workspace"], s["plane project"]) == ("https://plane.acme.com", "team", "WEB")
+    fixed = bp.settings_text_with(old, {"Board source": "plane", "Plane workspace": "team", "Plane project": "WEB",
+                                        "Plane site": "https://plane.acme.com"})
+    assert "Plane site: https://plane.acme.com" not in "\n".join(notes_of(fixed))
+    assert "Plane workspace: team" not in "\n".join(notes_of(fixed))
+    s = bp.settings_from_text(fixed)
+    assert (s["plane site"], s["plane workspace"], s["plane project"]) == ("https://plane.acme.com", "team", "WEB")
+    assert fixed.count("Plane workspace: team") == 1
+
+
+def test_a_setting_line_a_person_indents_in_a_list_still_counts(bp: Any) -> None:
+    s = bp.settings_from_text("# Slate\n\n- Board source: plane\n  - Plane workspace: team\n")
+    assert s["board source"] == "plane" and s["plane workspace"] == "team"
+
+
+def test_a_setting_on_the_first_line_wins_over_one_in_the_notes(bp: Any) -> None:
+    s = bp.settings_from_text("Plane workspace: team\n<!--\nPlane workspace: old\n-->\n")
+    assert s["plane workspace"] == "team"

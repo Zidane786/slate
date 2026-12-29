@@ -16,7 +16,7 @@ from typing import Any, Dict, Optional
 
 import pytest
 
-from conftest import USER_TEST, Board
+from conftest import BOARD_SRC, USER_TEST, Board
 from fake_plane import FakePlane
 from test_jira import seeded_doc
 
@@ -837,3 +837,32 @@ def test_a_clone_whose_shape_is_behind_is_told_to_pull(connected: Clone, sam: Cl
     assert "git pull" in r.stderr
     sam.board.write(connected.tickets_json())  # git pull
     sam.ok("status")
+
+
+# ---------------------------------------------------------------- SLATE-013: SLATE.md made by /slate:init
+
+def from_template(c: Clone) -> None:
+    tpl = BOARD_SRC.parents[2] / "templates" / "SLATE.md"
+    fill = {"BOARD_SOURCE": "local", "PYTHON_CMD": "python3", "BOARD_PORT": "8088", "BOARD_SERVER": "auto",
+            "PREFIX": "ACME", "AGENT_TOOLS": "claude-code"}
+    text = re.sub(r"\{\{(\w+)\}\}", lambda m: fill.get(m.group(1), m.group(1).lower()), tpl.read_text(encoding="utf-8"))
+    (c.root / "SLATE.md").write_text(text, encoding="utf-8")
+
+
+def test_a_project_from_the_template_connects_to_its_own_plane(priya: Clone, plane: FakePlane) -> None:
+    from_template(priya)
+    notes = re.findall(r"<!--.*?-->", priya.settings(), re.S)
+    r = priya.fail("plane", "check", signed_in=False, code=2)
+    assert "plane.example.com" not in r.stdout + r.stderr
+    connect(priya)
+    assert re.findall(r"<!--.*?-->", priya.settings(), re.S) == notes
+    assert f"\nPlane site: {plane.url}\n" in priya.settings()
+    assert "Plane: ACME-" in priya.ok("show", "ACME-001").stdout
+
+
+def test_a_plane_cloud_project_from_the_template_never_goes_to_the_example_site(priya: Clone) -> None:
+    from_template(priya)
+    r = priya.run("plane", "check", "--workspace", "acme", "--project", "ACME", signed_in=False)
+    assert r.returncode != 0
+    out = r.stdout + r.stderr
+    assert "plane.example.com" not in out and "app.plane.so" in out
