@@ -627,7 +627,9 @@ def test_commands_behave_the_same_in_both_modes(tmp_path: Path, jira: FakeJira) 
     connect(remote)
     for args in PARITY:
         a, b = local.run(*args), remote.run(*args)
-        norm = lambda s: re.sub(r" · Jira: [A-Z]+-\d+", "", s)  # noqa: E731
+        # the two boards' claims can land either side of a minute boundary
+        norm = lambda s: re.sub(r"since \d{4}-\d\d-\d\d \d\d:\d\d", "since <time>",  # noqa: E731
+                                re.sub(r" · Jira: [A-Z]+-\d+", "", s))
         assert (a.returncode, norm(a.stdout), a.stderr) == (b.returncode, norm(b.stdout), b.stderr), args
 
 

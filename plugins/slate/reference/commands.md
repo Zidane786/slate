@@ -738,6 +738,10 @@ ACME-12); optional `Plane statuses: review=In Review, …` (use an existing Plan
 and `Plane priorities: P0=urgent, …`. Plane's paid custom properties, webhooks and its v2 API
 aren't used; `Board source: both` stays local + Jira. To move a board from Jira to Plane, go through
 local: `jira disconnect`, then `plane connect`.
+Only lines outside SLATE.md's `<!-- … -->` notes count as settings: the examples there
+(`Plane site: https://plane.example.com`, …) are never read, and `connect` writes its lines below
+`Board source:`. A Plane line `connect` in 0.7.0 or 0.7.1 wrote inside the notes still counts and
+moves out the next time Slate writes SLATE.md.
 
 #### `plane`
 Sub-commands (`--site URL` is a self-hosted Plane's address; default: SLATE.md's `Plane site:`;

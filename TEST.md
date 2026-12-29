@@ -465,6 +465,9 @@ level 7 left it in Jira):
       Plane lines (`Plane site:` only on the self-hosted run), and `kanban/tickets.json` holds the
       meta and phases with `"tickets": []`. Connect says to commit both and restarts the board page
       on the same URL.
+- [ ] In that project's SLATE.md (made by `/slate:init`), the `Plane …:` lines sit right below
+      `Board source: plane`, outside the `<!-- … -->` notes, and the notes still show the
+      `plane.example.com` example unchanged. Nothing Slate prints mentions `plane.example.com`.
 - [ ] `PY kanban/board.py status`, `next`, `show PFX-001` and `show <KEY>-<n>` (the Plane id) all
       work and match Plane.
 - [ ] `init`, `diff` and `sync` → each says "not needed here: this board lives in Plane".

@@ -1771,11 +1771,7 @@
       ],
       "priority": "P3",
       "rank": 12,
-      "status": "merge_ready",
-      "claimed_by": {
-        "by": "feat/0.7.1",
-        "since": "2026-12-28 21:51"
-      },
+      "status": "done",
       "depends_on": [],
       "unlocks": [],
       "estimate": "0.5d",
@@ -1802,6 +1798,11 @@
           "date": "2026-12-29",
           "status": "merge_ready",
           "note": "Built claim_holder() so a claim is the Jira/Plane assignee in every column but Done/Cancelled; release puts the owner back. Verified: 8 new tests, full suite 1409 on 3.13 and 3.9, plugin validate, review agent (no bugs), user test passed on the self-hosted Plane. PR #16 (0.7.1, stacked on #15: merge #15 first). Follow-ups: default Plane workspace; workspace-scoped tokens."
+        },
+        {
+          "date": "2026-12-29",
+          "status": "done",
+          "note": "PR #16 merged by the user on 2026-12-29; v0.7.1 published. #15 closed (its changes went in with #16)."
         }
       ],
       "user_checks": {
@@ -1852,6 +1853,102 @@
       "pr": {
         "url": "https://github.com/Zidane786/slate/pull/16",
         "number": 16,
+        "state": "merged"
+      }
+    },
+    {
+      "id": "SLATE-013",
+      "title": "Example Plane lines in SLATE.md's notes are never read as settings",
+      "summary": "Slate reads only real settings in SLATE.md, never the examples in its notes, so a new project's Plane board goes to the right Plane.",
+      "story": "A team runs /slate:init with Slate 0.7, then connects to their own Plane. Slate went looking for plane.example.com, the example in SLATE.md's notes, and on Plane Cloud it never stopped doing so. Once fixed, the notes are just notes, and projects already connected keep working.",
+      "description": "Reported by a project using Slate 0.7.1. SLATE.md's settings reader looked at every line, including those inside the <!-- --> notes. The 0.7 template's notes show 'Plane site: https://plane.example.com', 'Plane workspace: acme' and 'Plane project: ACME' as examples, and with no real Plane lines above them, Slate took them as the settings. plane connect then wrote the real values over those example lines, inside the notes; on Plane Cloud it writes no site line, so the example site stayed in force. Ships as patch 0.7.2.",
+      "acceptance": [
+        "In a SLATE.md made from the 0.7 template, Slate reads no Plane site, workspace or project until plane connect writes them",
+        "plane connect writes the Plane lines below Board source:, outside the notes, and leaves the notes as they were",
+        "A Plane Cloud board made from the template talks to Plane Cloud, not plane.example.com",
+        "A project connected with 0.7.0 or 0.7.1 (real lines written inside the notes) keeps working, and its lines move out of the notes the next time Slate writes SLATE.md"
+      ],
+      "test_scenarios": [
+        "When SLATE.md is the 0.7 template, then the Plane site, workspace and project are not set",
+        "When plane connect runs on the template, then the Plane lines are written outside the notes and the notes are unchanged",
+        "When a 0.7.1-connected SLATE.md has its real lines inside the notes, then they are still read, and moved out on the next write"
+      ],
+      "technical": "Ships as patch 0.7.2. board.py board_settings / set_slate_md_settings: skip lines inside <!-- --> notes; still accept unindented lines there (written by 0.7.0/0.7.1 connect over the example). Tests: tests/test_plane_units.py, tests/test_plane.py.",
+      "phase": "TEAM",
+      "areas": [
+        "board"
+      ],
+      "priority": "P1",
+      "rank": 13,
+      "status": "merge_ready",
+      "claimed_by": {
+        "by": "feat/0.7.2",
+        "since": "2026-12-29 17:47"
+      },
+      "depends_on": [],
+      "unlocks": [],
+      "estimate": "0.5d",
+      "labels": [
+        "bug"
+      ],
+      "handoff": [
+        {
+          "date": "2026-12-29",
+          "status": "in_progress",
+          "note": "Started on feat/0.7.2 (stacked on PR #17). Plan: tests on the real template first, then make the SLATE.md reader and writer skip the notes."
+        },
+        {
+          "date": "2026-12-29",
+          "status": "review",
+          "note": "Built: SLATE.md settings are read and written only outside the <!-- --> notes; unindented lines inside (0.7.0/0.7.1 connect output) still count and move out on the next write. 9 new tests; full suite 3.13: 1420 passed; plugin validate passes. Review agent: no bugs."
+        },
+        {
+          "date": "2026-12-29",
+          "status": "merge_ready",
+          "note": "SLATE.md settings now read/written only outside its notes; 0.7.0/0.7.1-connected files keep working and move their lines out (also an upgrade step). Verified: 9 new tests, full suite 1420 on 3.13, plugin validate, review agent (no bugs). PR #18 (0.7.2; includes #17, close #17). Follow-up: reconnecting self-hosted → Cloud leaves the old Plane site line."
+        }
+      ],
+      "item_checks": {
+        "acceptance:0": {
+          "date": "2026-12-29",
+          "evidence": "test_when_slate_md_is_the_template_then_no_plane_setting_is_read; e2e plane check on the template never mentions plane.example.com"
+        },
+        "acceptance:1": {
+          "date": "2026-12-29",
+          "evidence": "test_connect_writes_the_plane_lines_outside_the_notes (notes identical, site line right below Board source); e2e connect on the template"
+        },
+        "acceptance:2": {
+          "date": "2026-12-29",
+          "evidence": "test_a_plane_cloud_board_from_the_template_has_no_site; tests/test_plane.py::test_a_plane_cloud_project_from_the_template_never_goes_to_the_example_site (talks of app.plane.so)"
+        },
+        "acceptance:3": {
+          "date": "2026-12-29",
+          "evidence": "test_a_slate_md_connected_by_0_7_1_still_works_and_moves_its_lines_out"
+        },
+        "test:0": {
+          "date": "2026-12-29",
+          "evidence": "tests/test_plane_units.py::test_when_slate_md_is_the_template_then_no_plane_setting_is_read"
+        },
+        "test:1": {
+          "date": "2026-12-29",
+          "evidence": "tests/test_plane_units.py::test_connect_writes_the_plane_lines_outside_the_notes; tests/test_plane.py::test_a_project_from_the_template_connects_to_its_own_plane"
+        },
+        "test:2": {
+          "date": "2026-12-29",
+          "evidence": "tests/test_plane_units.py::test_a_slate_md_connected_by_0_7_1_still_works_and_moves_its_lines_out"
+        }
+      },
+      "commits": [
+        {
+          "sha": "8b917c4f1090ee1bf0e8577acf14fce7b0485353",
+          "date": "2026-12-29",
+          "message": "SLATE-013: SLATE.md's notes are never read as settings, Slate 0.7.2",
+          "branch": "feat/0.7.2"
+        }
+      ],
+      "pr": {
+        "url": "https://github.com/Zidane786/slate/pull/18",
+        "number": 18,
         "state": "draft"
       }
     }
