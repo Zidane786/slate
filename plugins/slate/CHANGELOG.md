@@ -7,6 +7,25 @@ nothing). Merging a version bump into `main` publishes a GitHub Release with tha
 section. Each section lists only what changed since the previous version, and a released
 section is never edited afterwards (CI enforces both).
 
+## 0.7.1 — 2026-12-29
+
+### Highlights
+
+- **A claim shows as the assignee in Jira and Plane in every column.** Claim a ticket that is
+  still in Backlog and Jira or Plane shows you on it straight away, just like the board.
+
+### Fixed
+
+- On a Jira or Plane board, claiming a ticket that is still in Backlog or Ready (`claim <ID>`) now
+  makes you its assignee there too, and `release` clears it again (or puts the owner back). Before,
+  the assignee followed the claim only from In progress on, so the board said "on: <you>" while
+  Jira or Plane showed nobody. Clearing the assignee in Jira or Plane drops such a claim too.
+  `/slate:work` wasn't affected: it moves the ticket to In progress as it claims it.
+
+### Upgrade notes
+
+Run `/slate:upgrade` in each project on a Jira or Plane board. Local boards don't change.
+
 ## 0.7.0 — 2026-12-19
 
 Board schema **3** (unchanged).

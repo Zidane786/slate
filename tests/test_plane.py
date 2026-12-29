@@ -306,6 +306,45 @@ def test_a_claim_is_seen_by_everyone_at_once(connected: Clone, sam: Clone, plane
     assert "Priya Shah" in r.stderr and "--take-over" in r.stderr
 
 
+def test_a_claim_on_a_backlog_ticket_is_the_plane_assignee(connected: Clone, sam: Clone, plane: FakePlane) -> None:
+    assert "status backlog" in connected.ok("show", "ACME-003").stdout
+    before = item(plane, "ACME-003")["assignees"]
+    sam.ok("claim", "ACME-003")
+    assert item(plane, "ACME-003")["assignees"] == [plane.sam["id"]]
+    assert "ACME-003  on: Sam Lee" in connected.ok("status").stdout
+    sam.ok("release", "ACME-003")
+    assert item(plane, "ACME-003")["assignees"] == before
+    assert "on: Sam Lee" not in connected.ok("status").stdout
+
+
+def test_releasing_a_claim_puts_the_owner_back_in_plane(connected: Clone, sam: Clone, plane: FakePlane) -> None:
+    connected.ok("assign", "ACME-003", "--to", "Priya Shah")
+    sam.ok("claim", "ACME-003")
+    assert item(plane, "ACME-003")["assignees"] == [plane.sam["id"]]
+    sam.ok("release", "ACME-003")
+    assert item(plane, "ACME-003")["assignees"] == [plane.priya["id"]]
+
+
+def test_unassigning_a_claimed_backlog_ticket_in_plane_drops_the_claim(connected: Clone, sam: Clone,
+                                                                       plane: FakePlane) -> None:
+    sam.ok("claim", "ACME-003")
+    plane.edit_issue(item(plane, "ACME-003")["id"], "tok-sam", assignees=[])
+    plane.run_jobs()
+    assert "on: Sam Lee" not in connected.ok("status").stdout
+
+
+def test_moving_back_or_cancelling_clears_the_claim_and_the_plane_assignee(connected: Clone, plane: FakePlane) -> None:
+    connected.ok("claim", "ACME-003")
+    assert item(plane, "ACME-003")["assignees"] == [plane.priya["id"]]
+    connected.ok("set", "ACME-003", "backlog", "--handoff", "parked")
+    assert "on: Priya" not in connected.ok("status").stdout
+    assert item(plane, "ACME-003")["assignees"] == []
+    connected.ok("claim", "ACME-003")
+    connected.ok("cancel", "ACME-003", "--reason", "not needed")
+    assert "on: Priya" not in connected.ok("status").stdout
+    assert item(plane, "ACME-003")["assignees"] == []
+
+
 def test_when_two_clones_start_the_same_ticket_at_once_one_is_told(connected: Clone, sam: Clone,
                                                                    plane: FakePlane) -> None:
     iid = item(plane, "ACME-003")["id"]

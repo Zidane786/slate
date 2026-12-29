@@ -294,6 +294,8 @@ Mark a ticket as yours / remove the claim, without changing status.
 Flags: `ID`, `--as NAME`, `--take-over REASON`.
 Use it when: you work on a ticket without moving it (e.g. review help), or you stop working on
 one you claimed. Never take over someone else's claim without the user's OK.
+On a Jira or Plane board the claim is the issue's or work item's assignee in every column (a claim
+on a Backlog or Ready ticket too); `release` puts the owner back, or nobody.
 
 #### `usertest`
 Record a user test result; a fail moves a user_testing ticket back to in_progress with the
@@ -559,7 +561,7 @@ every command and rule works the same. Mapping:
 | summary, story, picture, done when, tests, try it yourself | the issue description (readable in Jira); technical notes folded |
 | everything else (ticks, history, claims, user-test results) | hidden issue property `slate` (Slate's own data) |
 | status (column) | Jira status of the same name (created by `connect` / `statuses --create`, or mapped in SLATE.md `Jira statuses:`) |
-| owner | assignee |
+| owner, claim | assignee: whoever holds the claim, else the owner |
 | priority P0–P3 | Highest, High, Medium, Low (or `Jira priorities:` in SLATE.md) |
 | phase | epic (label `slate-phase`) |
 | handoff notes | comments; comments people write in Jira come back as history notes |
@@ -679,7 +681,7 @@ and PRs like code. Mapping:
 | summary, story, picture, details, done when, tests, needs first, try it yourself, technical notes | the work item's description (readable in Plane; Slate rewrites it on every change) |
 | everything else (ticks, history, claims, user-test results) | a "Slate data" block at the end of the description: visible, marked "kept by Slate, please don't edit" |
 | status (column) | Plane state of the same name (created by `connect` / `statuses --create`, or mapped in SLATE.md `Plane statuses:`) |
-| owner, claim | assignee (person + branch) |
+| owner, claim | assignee: whoever holds the claim (in any column), else the owner |
 | priority P0–P3 | urgent, high, medium, low (or `Plane priorities:` in SLATE.md) |
 | phase | module `[PHASE] Name` |
 | labels, areas | Plane labels (`bug`, `area-<name>`, …; made when needed) |
